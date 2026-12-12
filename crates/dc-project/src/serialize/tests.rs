@@ -347,6 +347,42 @@ fn named_origin_saves_as_a_string() {
     assert!(text.contains("\"xy\": \"bottom_left\","), "{text}");
 }
 
+/// US spelling (2026-12-12): work zero at the stock's centre is written
+/// `"center"`; `"centre"`, which format 33 and earlier wrote (the spoon
+/// quick start's committed `spoon.dcv` among them), reads the same.
+#[test]
+fn centre_origin_is_written_center_and_read_either_way() {
+    let mut p = sample_project();
+    p.origin.xy = OriginXy::Centre;
+    let text = save(&p).unwrap();
+    assert!(text.contains("\"xy\": \"center\","), "{text}");
+    assert_eq!(load(text.as_bytes()).unwrap().project, p);
+    let old = text.replacen("\"xy\": \"center\"", "\"xy\": \"centre\"", 1);
+    assert_ne!(old, text);
+    assert_eq!(load(old.as_bytes()).unwrap().project, p);
+    let spoon = include_str!("../../../../tests/fixtures/book/spoon.dcv");
+    assert!(spoon.contains("\"xy\": \"centre\""), "the fixture changed");
+    let loaded = load(spoon.as_bytes()).unwrap().project;
+    assert_eq!(loaded.origin.xy, OriginXy::Centre);
+    assert!(save(&loaded).unwrap().contains("\"xy\": \"center\""));
+}
+
+/// US spelling: a text centered on its widest line saves its alignment
+/// as `"center"`, and `"centre"` from an earlier file reads the same.
+#[test]
+fn centre_align_is_written_center_and_read_either_way() {
+    assert_eq!(
+        serde_json::to_string(&crate::Align::Centre).unwrap(),
+        "\"center\""
+    );
+    for text in ["\"center\"", "\"centre\""] {
+        assert_eq!(
+            serde_json::from_str::<crate::Align>(text).unwrap(),
+            crate::Align::Centre
+        );
+    }
+}
+
 #[test]
 fn custom_origin_round_trips_as_a_keyed_object() {
     let mut p = sample_project();

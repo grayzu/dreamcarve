@@ -1,7 +1,7 @@
 # Groups and construction geometry
 
 A drawing of more than a few shapes is easier to work with when it is
-organised. A **group** files shapes together in the Shapes list on the
+organized. A **group** files shapes together in the Shapes list on the
 **Design** step and keeps them together on the Viewport, and
 construction geometry marks the lines that are there to draw by.
 
@@ -61,12 +61,12 @@ The rest of what a group does stays the same.
 
 ## Construction geometry
 
-**Construction geometry** is a shape you draw to draw by: a centre
+**Construction geometry** is a shape you draw to draw by: a center
 line, a circle that holes sit on, the edge of a part this one must fit.
 
 A construction shape:
 
-- is drawn thin and dashed, in its own colour;
+- is drawn thin and dashed, in its own color;
 - [snaps](snapping.md) and [measures](measuring.md) like any shape;
 - is **never cut**. No operation offers it. The checks of the artwork
   ignore it, so an open construction line raises no warning. **Fit

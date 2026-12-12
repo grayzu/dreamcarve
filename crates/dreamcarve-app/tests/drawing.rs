@@ -335,7 +335,7 @@ fn the_tool_strip_groups_the_drawing_tools() {
     let button = h.get_by_role_and_label(Role::Button, "Snapping").rect();
     h.get_by_role_and_label(Role::Button, "Snapping").click();
     h.run_steps(8);
-    for kind in ["Endpoint", "Midpoint", "Centre", "Grid"] {
+    for kind in ["Endpoint", "Midpoint", "Center", "Grid"] {
         assert!(
             h.query_all_by_label(kind).next().is_some(),
             "the list has {kind}"
@@ -693,7 +693,7 @@ fn the_snapping_menu_toggles_a_kind() {
     for kind in [
         "Endpoint",
         "Midpoint",
-        "Centre",
+        "Center",
         "Intersection",
         "On outline",
         "Perpendicular",
@@ -860,7 +860,7 @@ fn the_gear_tool_shows_its_sizes() {
     h.get_by_role_and_label(Role::Button, "Gear").click();
     h.run_steps(8);
     assert_eq!(tool(&h), Tool::Draw(Drawing::Gear));
-    assert!(says(&h, "Click the centre"));
+    assert!(says(&h, "Click the center"));
     let fields = labels(&h, Role::TextInput);
     for field in ["Teeth", "Pressure angle", "Whole depth", "Bore diameter"] {
         assert!(fields.contains(&field.to_owned()), "{field}: {fields:?}");
@@ -872,7 +872,7 @@ fn the_gear_tool_shows_its_sizes() {
     // Enter in an option's field writes the option and takes no point.
     type_in(&mut h, "Teeth", "30");
     assert_eq!(h.state().app().prefs().drawing.gear.teeth, 30);
-    assert!(says(&h, "Click the centre"), "no centre was taken");
+    assert!(says(&h, "Click the center"), "no centre was taken");
 
     click_mm(&mut h, 50.0, 50.0);
     assert!(says(
@@ -969,14 +969,14 @@ fn the_tool_bar_sets_a_tools_options() {
         h.state().app().prefs().drawing.polygon_measured,
         dc_project::Measured::Flats
     );
-    assert!(says(&h, "Click the centre"));
+    assert!(says(&h, "Click the center"));
     h.get_by_role_and_label(Role::RadioButton, "Inscribed")
         .click();
     h.run_steps(8);
     // Enter in an option's field writes the option and takes no point.
     type_in(&mut h, "Sides", "8");
     assert_eq!(h.state().app().prefs().drawing.polygon_sides, 8);
-    assert!(says(&h, "Click the centre"), "no centre was taken");
+    assert!(says(&h, "Click the center"), "no centre was taken");
     click_mm(&mut h, 20.0, 70.0);
     click_mm(&mut h, 28.0, 70.0);
     assert_eq!(

@@ -210,7 +210,7 @@ pub enum GeometryError {
     },
     /// A height grid was asked for with a cell that is not a positive,
     /// finite size.
-    #[error("a height grid's cell is a positive size in millimetres, not {cell_mm}")]
+    #[error("a height grid's cell is a positive size in millimeters, not {cell_mm}")]
     GridCell {
         /// The cell asked for, millimetres.
         cell_mm: f64,

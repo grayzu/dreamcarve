@@ -1431,7 +1431,7 @@ fn placing_shapes_screenshots() {
     undo(&mut h);
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::R);
     h.run();
-    assert_eq!(undo_label(&h), "Rotate “square” 90° anticlockwise");
+    assert_eq!(undo_label(&h), "Rotate “square” 90° counterclockwise");
     undo(&mut h);
     let handle = at_mm(&h, 85.0, 48.0) - egui::vec2(0.0, 20.0);
     let to = at_mm(&h, 85.0, 33.0) + egui::vec2(-60.0, -50.0);
@@ -1451,7 +1451,7 @@ fn placing_shapes_screenshots() {
     shoot(&mut h, &out, "place-rotate", Crop::ViewportAndInspector);
     h.key_press(egui::Key::Enter);
     h.run();
-    assert_eq!(undo_label(&h), "Rotate “square” 30° anticlockwise");
+    assert_eq!(undo_label(&h), "Rotate “square” 30° counterclockwise");
     assert_eq!(size(&h), ["85", "33", "40.9808", "40.9808"]);
     undo(&mut h);
     click_button(&mut h, "Arrange");
@@ -1471,9 +1471,9 @@ fn placing_shapes_screenshots() {
     assert_eq!(undo_label(&h), "Flip “square” vertically");
     undo(&mut h);
     click_button(&mut h, "Arrange");
-    click(&mut h, "Centre on Stock");
+    click(&mut h, "Center on Stock");
     assert_eq!(size(&h), ["85", "60", "30", "30"]);
-    assert_eq!(undo_label(&h), "Centre “square” on stock");
+    assert_eq!(undo_label(&h), "Center “square” on stock");
     undo(&mut h);
 
     // Mirror…: the line's first point clicked 10 mm right of the square
@@ -1692,7 +1692,7 @@ fn pictures_screenshots() {
     assert_eq!(
         problems(&h),
         [
-            "plaque.dcv: note: landscape.png: image_colour_converted: the picture is in colour; \
+            "plaque.dcv: note: landscape.png: image_color_converted: the picture is in color; \
           it was converted to grayscale by luminance (0.299 R + 0.587 G + 0.114 B)"
         ]
     );
@@ -3166,7 +3166,7 @@ fn configuration_screenshots() {
     let text = written();
     for line in [
         "theme = \"system\"",
-        "colour = \"by_depth\"",
+        "color = \"by_depth\"",
         "\"operation.pocket.depth\" = true",
         "[visibility]",
         "[panels]",
@@ -3603,7 +3603,7 @@ fn models_screenshots() {
     };
     dialogs.answer(&stl);
     click_button(&mut h, "New from model…");
-    common::choose_units(&mut h, "Millimetres");
+    common::choose_units(&mut h, "Millimeters");
     shoot(&mut h, &quick, "relief-01-sheet", Crop::Sheet);
     click_in_sheet(&mut h, "Create project");
     settle(&mut h);
@@ -3876,7 +3876,7 @@ fn spoon_screenshots(quick: &Path, guide: &Path) {
         &h,
         "Parts of this model are hidden from above and will be cut as walls"
     ));
-    common::choose_units(&mut h, "Millimetres");
+    common::choose_units(&mut h, "Millimeters");
     click_in_sheet(&mut h, "Create project");
     settle(&mut h);
     {
@@ -3911,7 +3911,7 @@ fn spoon_screenshots(quick: &Path, guide: &Path) {
     go_to(&mut h, "Design");
     select_first(&mut h);
     settle_model_pictures(&mut h);
-    h.get_by_role_and_label(Role::Button, "Centre in thickness")
+    h.get_by_role_and_label(Role::Button, "Center in thickness")
         .click();
     h.run();
     settle(&mut h);

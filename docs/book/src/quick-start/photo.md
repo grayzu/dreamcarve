@@ -140,7 +140,7 @@ dreamcarve check gradient.dcv --preview gradient.svg
 
 ```text
 Photo V-Carve op1 `Photo V-Carve`: picture `gradient` (b1), 100.000 mm by 50.000 mm at (10.000 mm, 10.000 mm), 45 grooves 1.732 mm wide at the full depth of 1.500 mm.
-Extents (machine coordinates, mm, tool centre): X 10.000..110.000, Y 10.000..60.000, Z -1.500..5.000
+Extents (machine coordinates, mm, tool center): X 10.000..110.000, Y 10.000..60.000, Z -1.500..5.000
   The cutter's edge reaches X 6.825..113.175, Y 6.825..63.175; keep clamps outside that.
 Estimated time: 3 min 12 s (cutting 3 min 9 s, dwells 3 s); 9 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Wrote preview gradient.svg.
@@ -166,7 +166,7 @@ dreamcarve export gradient.dcv
 ```text
 Wrote gradient.nc (828 lines, post-processor grblhal).
   op1 `Photo V-Carve`: tool `t1` (Set me), picture `gradient` (b1), 1.500 mm deep at most
-Extents (machine coordinates, mm, tool centre): X 10.000..110.000, Y 10.000..60.000, Z -1.500..5.000
+Extents (machine coordinates, mm, tool center): X 10.000..110.000, Y 10.000..60.000, Z -1.500..5.000
   The cutter's edge reaches X 6.825..113.175, Y 6.825..63.175; keep clamps outside that.
 Estimated time: 3 min 12 s (cutting 3 min 9 s, dwells 3 s); 9 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Before you start: fit T1 Set me and set work zero with it.

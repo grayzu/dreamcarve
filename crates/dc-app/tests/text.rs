@@ -121,7 +121,7 @@ fn text_places_and_edits() {
         .collect();
     assert_eq!(
         (bar.choices[1].label.as_str(), align),
-        ("Lines", vec!["Left", "Centre", "Right"])
+        ("Lines", vec!["Left", "Center", "Right"])
     );
 
     click(&mut app, 20.0, 30.0);

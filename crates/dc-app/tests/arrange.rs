@@ -72,12 +72,12 @@ fn rotate_90_and_flip_equal_the_typed_transforms() {
         (
             Action::RotateAnticlockwise,
             Transform::rotate(FRAC_PI_2),
-            "Rotate “square” 90° anticlockwise",
+            "Rotate “square” 90° counterclockwise",
         ),
         (
             Action::Rotate { angle_deg: 30.0 },
             Transform::rotate(30f64.to_radians()),
-            "Rotate “square” 30° anticlockwise",
+            "Rotate “square” 30° counterclockwise",
         ),
         (
             Action::FlipHorizontal,

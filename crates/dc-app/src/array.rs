@@ -101,10 +101,10 @@ pub enum ArrayError {
     #[error("the copies would lie on one another: set an angle")]
     NoAngle,
     /// The centre is the middle of what is copied.
-    #[error("the centre is the selection's own middle: choose another")]
+    #[error("the center is the selection's own middle: choose another")]
     CentreOnSelection,
     /// A circular array with no centre yet.
-    #[error("click the centre of the circle, or type it")]
+    #[error("click the center of the circle, or type it")]
     NoCentre,
     /// A size that is no number.
     #[error("an array's sizes must be numbers")]

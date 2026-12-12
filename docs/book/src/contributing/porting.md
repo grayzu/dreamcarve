@@ -1,6 +1,6 @@
 # Porting from PureCutCNC
 
-DreamCarve re-implements PureCutCNC's behaviour in Rust. Before designing
+DreamCarve re-implements PureCutCNC's behavior in Rust. Before designing
 anything, look at how PureCutCNC does it.
 
 ## Finding the code
@@ -18,7 +18,7 @@ is DreamCarve's own design; see
 [What is not a port](#what-is-not-a-port).
 
 PureCutCNC's UI is React and CSS. What phase 4 ports from it is
-behaviour, into `dc-app`, which has no egui: the editor's table of
+behavior, into `dc-app`, which has no egui: the editor's table of
 fields (`editor/fields.rs`), the Tool Library's filter (`library.rs`),
 hit testing and the camera (`viewport/`), the direction arrows. Its
 components, its layout and its styles are not ported. The app's window,
@@ -31,7 +31,7 @@ DreamCarve's own design (`docs/specs/phase-4/redesign.md`).
   at G-code output. DreamCarve is Y-up throughout (ADR-0001). Every winding,
   inside/outside, and arc-direction rule is re-derived, not copied. Use the
   checklist below.
-- **Idiom.** Port behaviour, not structure. A TypeScript union of string
+- **Idiom.** Port behavior, not structure. A TypeScript union of string
   literals becomes an enum; an optional field with a sentinel becomes an
   `Option`; a thrown error becomes a typed `Result`. See
   `docs/rust-guidelines.md`.
@@ -80,7 +80,7 @@ Go through this for every function you port that touches geometry.
    re-derived rule, so a regression names itself.
 8. **Compare against the golden corpus.** PureCutCNC's G-code is already in
    the machine frame, so a correct port matches it. If no case covers the
-   behaviour, add one; see [Golden corpus](golden-corpus.md).
+   behavior, add one; see [Golden corpus](golden-corpus.md).
 
 ## Y-up rules settled in phase 2
 
@@ -95,10 +95,10 @@ design spec (`docs/specs/phase-2/design.md`) states each Y-up form with a
 | Pocket wall and island rings | Climb runs the wall ring and every ring stepping in from it **counter-clockwise**, an island ring and every ring stepping out from it **clockwise**; conventional reverses both. | "Conventional is a no-op on Clipper output", because its positive-area outers are already machine-clockwise. In Y-up a positive-area (CCW) outer is climb, so conventional must reverse. | `dc_cam::ring_is_ccw` (`pocket.rs`); tests `climb_on_pocket_wall_is_counter_clockwise`, `climb_on_island_is_clockwise`, `conventional_reverses_both` |
 | Helix sense | Climb inside a wall (pocket, inside Profile, hole) turns **counter-clockwise**, round a part (outside Profile) **clockwise**: the sense of the ring or lap it enters. | `helixAngularDirection` returns the negation of DreamCarve's sign. | `dc_cam::helix_is_ccw` (`entry.rs`); test `helix_sense_climb_inside_is_ccw` |
 | Raster angle | `angle_deg` is counter-clockwise from +X as drawn; 0 to 180. | Rotates by `−pocketAngle` in its Y-down frame, so its +45° is DreamCarve's −45°, that is 135°. The `pocket-raster-45deg` golden `.camj` says `pocketAngle: -45` for DreamCarve's 45°. | `raster_lines` (`pocket/raster.rs`); [Golden corpus](golden-corpus.md#the-cases) |
-| Raster scan start | The first line is half a stepover below the **top** of the tool-centre area (`max_y − s/2`), stepping down. | Scans from `minY + s/2`, which in Y-down is the top. Keeping upstream's expression in Y-up started at the bottom (#195). | `raster_lines`; test `scan_starts_half_a_step_below_the_top` |
-| Lead side | The free side is found by probing the waste domain; a lead on the left of travel turns counter-clockwise about its centre, on the right clockwise. Nothing is copied from upstream's signs. | Y-down signs. | `lead.rs` module doc |
+| Raster scan start | The first line is half a stepover below the **top** of the tool-center area (`max_y − s/2`), stepping down. | Scans from `minY + s/2`, which in Y-down is the top. Keeping upstream's expression in Y-up started at the bottom (#195). | `raster_lines`; test `scan_starts_half_a_step_below_the_top` |
+| Lead side | The free side is found by probing the waste domain; a lead on the left of travel turns counter-clockwise about its center, on the right clockwise. Nothing is copied from upstream's signs. | Y-down signs. | `lead.rs` module doc |
 | Corner relief | Each cleared loop is walked with the cleared side on the left, its winding taken from its signed area, never assumed. A T-bone takes the longer edge; on a tie the more X-parallel, then the one pointing more to +X, then more to +Y, so a Y-down tie-break would pick the other edge. | Fixed `t_bone` (X-parallel) and `longest_edge` styles. | `t_bone_edge` (`relief.rs`) |
-| Arc fitting | Fits in project space, before the machine transform (a translation and a signed axis map, never a mirror), so a negative cross sum about the centre is clockwise. | Fits machine coordinates after its Y flip. | `arcfit.rs` module doc |
+| Arc fitting | Fits in project space, before the machine transform (a translation and a signed axis map, never a mirror), so a negative cross sum about the center is clockwise. | Fits machine coordinates after its Y flip. | `arcfit.rs` module doc |
 | DXF import | **No flip.** DXF is Y-up like DreamCarve: `y' = y × scale`, and a bulge keeps its sign. Only the SVG importer flips. | Flips Y and arc direction to reach its Y-down frame. | `dxf.rs`; test `bulge_sign_is_not_flipped` |
 
 Two conventions settled in phase 2 are not about Y but trip a port the
@@ -127,13 +127,13 @@ in each module's doc comment, under "What changed in the port".
 | Medial axis | **Nothing to re-derive.** The Delaunay-dual skeleton of a region is the same under a reflection, so a clockwise outer gives the same nodes and edges as a counter-clockwise one. | The same construction, on Y-down loops. | `dc_geometry::medial`; test `winding_does_not_change_the_graph` (`medial/tests.rs`) |
 | Medial links | A link between two chain ends stays down only when the straight move passes the exact cone test at its own depth; otherwise the bit retracts. Not about Y, but not ported. | Bridges chain ends tool-down within 0.9 of the disc the bit carves at the surface, which can run below the final V surface (security review H2). | `vcarve/medial.rs` module doc |
 | V-Carve offset rings | Ring direction as a Pocket's (`ring_is_ccw`): climb runs an outer's rings counter-clockwise and an island's clockwise. Every level is inset from the region itself, not from the level before. | Each level inset from the one before, in its Y-down frame. | `vcarve/offset.rs`; tests `offset_ring_direction_matches_pocket_rings`, `offset_climb_and_conventional_reverse_every_ring` |
-| Male Inlay mirror | The male is its targets mirrored in X about their bounding box's centre line, in place (`Transform::mirror_x_about`). The mirror reverses winding and negates bulges, and `Contour::new` makes an outer counter-clockwise again. | None: the Inlay is Corbin's Workshop's method, not a port. | `dc_cam::inlay::male_mirror`; test `male_mirrors_about_the_targets_centre_line` |
+| Male Inlay mirror | The male is its targets mirrored in X about their bounding box's center line, in place (`Transform::mirror_x_about`). The mirror reverses winding and negates bulges, and `Contour::new` makes an outer counter-clockwise again. | None: the Inlay is Corbin's Workshop's method, not a port. | `dc_cam::inlay::male_mirror`; test `male_mirrors_about_the_targets_centre_line` |
 | Picture rows | A bitmap's top row is at its footprint's highest Y, as it shows on screen: row 0 is the top row, at the highest Y. | None (no Photo V-Carve). RasterCarve's origin is the picture's top-left corner, Y up, so its picture lies at negative Y. | `dc_cam::photo`; test `top_row_is_at_the_highest_y` |
 | Photo groove family | One groove passes through the picture's top-left corner, RasterCarve's origin, so the goldens compare groove for groove. | None. | `dc_cam::photo`; test `one_groove_passes_through_the_top_left_corner` |
 
 ## The drawing tools (phase 5)
 
-Phase 5 ports PureCutCNC's sketch layer, and takes some behaviour from a
+Phase 5 ports PureCutCNC's sketch layer, and takes some behavior from a
 second reference. `docs/specs/phase-5/design.md`, "Reference sources",
 has the table of which DreamCarve module follows which upstream file.
 
@@ -155,7 +155,7 @@ Apache-2.0) is the second reference, for how a vector editor behaves
 where PureCutCNC has nothing: press, drag and release as a second way
 to give two points, `Shift` and `Alt` on the box tools, several nodes
 selected and moved together, a corner node beside a smooth one, and
-changing a segment between line, arc and curve. That behaviour was
+changing a segment between line, arc and curve. That behavior was
 re-implemented from a written survey
 (`docs/research/graphite-tools-digest.md`), not transcribed, so those
 files carry the DreamCarve header. A file that does transcribe a
@@ -169,7 +169,7 @@ and trimming a piece from the middle of an outline, which upstream
 leaves undone.
 
 Every winding and direction was re-derived for Y-up: every drawn outline
-is anticlockwise, an array's rows advance upwards, and Align's **Top**
+is counterclockwise, an array's rows advance upwards, and Align's **Top**
 is the greatest Y.
 
 ## Surface machining (phase 7)
@@ -197,10 +197,10 @@ Left out or changed, on purpose, and why:
 
 - **Round joins, not mitres.** A rough's envelope round a model is
   offset with round corners, as every DreamCarve offset is. PureCutCNC
-  mitres them, and its rings reach up to about a millimetre further
+  mitres them, and its rings reach up to about a millimeter further
   into a corner. Corners are left out of the ring comparisons.
 - **Conservative sampling on a finer grid.** PureCutCNC reads its height
-  map bilinearly between cell centres, which can put the cutter a
+  map bilinearly between cell centers, which can put the cutter a
   fraction of a cell under a slope or an apex. Here a cell holds the
   highest the model reaches over it, the cutter is dropped on fine cells
   of 0.04 mm or less where it comes near, and every 0.03 mm along every
@@ -216,7 +216,7 @@ Left out or changed, on purpose, and why:
   keeps out of the plan of every face that looks down between it and the
   level above (`surface/shadow.rs`), since S24 says the cutter stays out
   of the model.
-- **No solid modelling.** PureCutCNC uses Manifold for a model's
+- **No solid modeling.** PureCutCNC uses Manifold for a model's
   silhouette, its preview and mesh export. DreamCarve needs none of them
   as solids (ADR-0003).
 
@@ -256,10 +256,10 @@ no program exists to compare against:
   stroke outlines, fill resolution, speck filter and smoothing are
   DreamCarve's own.
 - **The tapered ball nose** follows Fusion's tool library for its values
-  and VCarve's and Corbin's documentation for its behaviour; its geometry
+  and VCarve's and Corbin's documentation for its behavior; its geometry
   is derived in the design spec, with analytic tests.
 - **Photo V-Carve** follows VCarve's PhotoVCarve and RasterCarve's
-  documented behaviour and command-line defaults. **RasterCarve is
+  documented behavior and command-line defaults. **RasterCarve is
   GPLv2+**, which is not compatible with Apache-2.0: never read its source
   to port or to fix a difference, and never copy from it. Only the G-code
   its own command line writes on DreamCarve's own fixture pictures enters
@@ -267,7 +267,7 @@ no program exists to compare against:
 
 Files of these features carry the DreamCarve header, not the upstream one.
 The same holds for any reference that is not Apache-2.0-compatible: it
-may describe behaviour, never supply code ([Licensing](licensing.md)).
+may describe behavior, never supply code ([Licensing](licensing.md)).
 
 ## Attribution
 

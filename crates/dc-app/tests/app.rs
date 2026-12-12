@@ -263,7 +263,7 @@ fn new_from_picture_equals_init() {
     assert_eq!(
         harness.app.notes(),
         [format!(
-            "colour.jpg: image_colour_converted: {}",
+            "colour.jpg: image_color_converted: {}",
             dc_import::ImportWarning::ImageColourConverted
         )]
     );

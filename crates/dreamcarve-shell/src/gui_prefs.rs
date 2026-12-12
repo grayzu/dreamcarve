@@ -48,7 +48,9 @@ pub struct GuiPrefs {
     pub sections: BTreeMap<String, bool>,
     /// What the Viewport draws of a toolpath.
     pub visibility: Visibility,
-    /// How the Viewport colours toolpaths.
+    /// How the Viewport colours toolpaths. Written `color`; `colour`,
+    /// which builds before the US spelling wrote, is read as well.
+    #[serde(rename = "color", alias = "colour")]
     pub colour: ColourMode,
     /// Recently opened projects, most recent first.
     pub recent: Vec<PathBuf>,
@@ -94,6 +96,8 @@ pub struct Simulation {
     /// name this build does not know is the default.
     pub quality: String,
     /// What colours a cut cell: `material`, `operation` or `depth`.
+    /// Written `color`; `colour` is read as well.
+    #[serde(rename = "color", alias = "colour")]
     pub colour: String,
     /// Whether the tool is drawn.
     pub tool: bool,
@@ -185,7 +189,8 @@ pub struct Text {
     pub letter_spacing: f64,
     /// The distance between lines, as a fraction of the font's own.
     pub line_spacing: f64,
-    /// How several lines are set: `left`, `centre` or `right`.
+    /// How several lines are set: `left`, `center` or `right` (`centre`
+    /// is read as `center`).
     pub align: String,
 }
 
@@ -209,7 +214,7 @@ impl Default for Text {
 pub struct Snap {
     /// The master switch.
     pub enabled: bool,
-    /// The kinds that are on, by name: `endpoint`, `midpoint`, `centre`,
+    /// The kinds that are on, by name: `endpoint`, `midpoint`, `center`,
     /// `intersection`, `on_outline`, `perpendicular`, `grid`. A name this
     /// build does not know is left out.
     pub kinds: Vec<String>,
@@ -229,7 +234,7 @@ impl Default for Snap {
             kinds: [
                 "endpoint",
                 "midpoint",
-                "centre",
+                "center",
                 "intersection",
                 "on_outline",
                 "grid",
@@ -613,6 +618,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
         "panels",
         "sections",
         "visibility",
+        "color",
         "colour",
         "recent",
         "export_dirs",
@@ -675,6 +681,7 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
     const SHAPE: &[&str] = &["keep_tool_shapes", "linked_copies"];
     const SIMULATION: &[&str] = &[
         "quality",
+        "color",
         "colour",
         "tool",
         "toolpath",
@@ -855,7 +862,7 @@ mod tests {
                 height_mm: Some(12.5),
                 letter_spacing: 0.1,
                 line_spacing: 1.2,
-                align: "centre".to_owned(),
+                align: "center".to_owned(),
             },
             shape: ShapeMenu {
                 keep_tool_shapes: true,
@@ -1142,5 +1149,34 @@ mod tests {
             "it names the file and the line: {why}"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// US spelling (2026-12-12): a file an earlier build wrote, with
+    /// `colour` at the top and in `[simulation]`, `centre` as the text's
+    /// alignment and as a snap kind, reads with no note, and is written
+    /// back with `color` and `center`.
+    #[test]
+    fn a_file_with_the_british_spelling_reads_and_is_written_in_us_spelling() {
+        let path = Path::new("/somewhere/gui.toml");
+        let old = "colour = \"by_depth\"\n\n[snap]\nkinds = [\"centre\", \"grid\"]\n\n\
+                   [text]\nalign = \"centre\"\n\n[simulation]\ncolour = \"depth\"\n";
+        let loaded = parse(old, path);
+        assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+        assert_eq!(loaded.prefs.colour, ColourMode::ByDepth);
+        assert_eq!(loaded.prefs.simulation.colour, "depth");
+        let text = to_toml(&loaded.prefs);
+        assert!(text.contains("color = \"by_depth\""), "{text}");
+        assert!(text.contains("color = \"depth\""), "{text}");
+        assert!(!text.contains("colour"), "{text}");
+        let new = parse(&text, path);
+        assert!(new.notes.is_empty(), "{:?}", new.notes);
+        assert_eq!(new.prefs, loaded.prefs);
+        // The defaults name the US spelling.
+        let defaults = to_toml(&GuiPrefs::default());
+        assert!(defaults.contains("\"center\""), "{defaults}");
+        assert!(
+            !defaults.contains("centre") && !defaults.contains("colour"),
+            "{defaults}"
+        );
     }
 }

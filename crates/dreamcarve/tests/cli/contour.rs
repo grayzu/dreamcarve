@@ -103,7 +103,7 @@ fn model_add_list_and_set_give_the_apps_project() {
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let listed = stdout(&out);
     assert!(
-        listed.contains("Regions of m1 `pond` (by colour, spaced evenly):"),
+        listed.contains("Regions of m1 `pond` (by color, spaced evenly):"),
         "{listed}"
     );
     assert!(listed.contains("N     KEY"), "{listed}");
@@ -140,6 +140,16 @@ fn model_add_list_and_set_give_the_apps_project() {
         (vec!["--margin", "0"], ContourEdit::Margin(0.0)),
         (vec!["--rest", "top"], ContourEdit::Rest(RestLevel::Top)),
         (vec!["--group", "path"], ContourEdit::GroupBy(GroupBy::Path)),
+        (
+            vec!["--group", "color"],
+            ContourEdit::GroupBy(GroupBy::Colour),
+        ),
+        (vec!["--group", "path"], ContourEdit::GroupBy(GroupBy::Path)),
+        // The British spelling, which the flag took before, still reads.
+        (
+            vec!["--group", "colour"],
+            ContourEdit::GroupBy(GroupBy::Colour),
+        ),
     ] {
         let mut argv = vec!["model", "set", "coaster.dcv", "m1"];
         argv.extend(args.iter().copied());

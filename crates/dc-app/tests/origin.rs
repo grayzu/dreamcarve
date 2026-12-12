@@ -79,7 +79,7 @@ fn the_origin_is_one_of_nine_points_of_the_box() {
     );
     let strings = dc_app::Strings::english();
     assert_eq!(strings.get(Origin::BottomLeft.name()), "Bottom left");
-    assert_eq!(strings.get(Origin::Centre.name()), "Centre");
+    assert_eq!(strings.get(Origin::Centre.name()), "Center");
 }
 
 /// A typed width holds the origin still: from the centre both sides

@@ -362,7 +362,7 @@ fn the_sheets_preview_turns_a_mesh_over() {
         .push(std::sync::Arc::new(Dropped(file)));
     settle_picture(&mut h);
     // Units is a dropdown of five since 2026-12-06.
-    common::choose_units(&mut h, "Millimetres");
+    common::choose_units(&mut h, "Millimeters");
     let palette = theme::Palette::of(h.ctx.theme());
     let preview = |h: &H| {
         h.get_by_role(Role::Dialog)

@@ -77,7 +77,7 @@ For each hole:
 1. The bit rapids at safe Z to its start point, on the helix at the
    hole's east side (+X), then straight down to 1 mm above the stock
    top. It never plunges into the material.
-2. It spirals down a helix centred on the hole. The helix radius is the
+2. It spirals down a helix centered on the hole. The helix radius is the
    hole's radius less the bit's radius and less `stock_to_leave_mm`, so the
    edge of the bit runs on the wall. Each turn goes down `pitch_mm`.
    The helix is written as short straight `G1` moves, at least 48 a turn,
@@ -86,15 +86,15 @@ For each hole:
 3. At the depth it cuts one full circle at the same radius, as four
    quarter arcs (`G3` for climb, `G2` for conventional). This flattens
    the floor the helix left and brings the wall to size.
-4. It moves to the centre of the hole, off the wall, and lifts straight
+4. It moves to the center of the hole, off the wall, and lifts straight
    up to safe Z, so it does not drag up the finished wall.
 
-A 5 mm hole with a 3.175 mm bit has a helix 0.9125 mm from the centre:
+A 5 mm hole with a 3.175 mm bit has a helix 0.9125 mm from the center:
 2.5 mm, the hole's radius, less 1.5875 mm, the bit's.
 
 The helix goes down at the cutting feed, slowed where needed so the bit
 never goes down faster than the plunge rate. The circle and the move to
-the centre are at the cutting feed. Between holes the bit travels at safe
+the center are at the cutting feed. Between holes the bit travels at safe
 Z, or at the [clearance height](project-file.md#heights) between separate
 parts. The holes are cut nearest first, starting from the first one in
 drawing order, as a Drill's are. `machining_order` does not apply: each
@@ -110,7 +110,7 @@ lighter cut in hard materials or with a small bit.
 
 A pitch so fine that one move of the helix would go down less than the
 program's last decimal place cannot be written, and export refuses it,
-naming `pitch_mm`. In millimetres that is under about 0.05 mm a turn.
+naming `pitch_mm`. In millimeters that is under about 0.05 mm a turn.
 
 ## Holes it skips
 
@@ -134,7 +134,7 @@ still cut, and the program is still written:
   loose at the last turn, and the spinning bit can throw it, so a Bore
   never cuts such a hole. Clear it with a [Pocket](pocket.md), which
   clears the middle in rings, or use a bigger end mill. A hole exactly
-  twice the bit is bored: the edge of the bit just passes the centre.
+  twice the bit is bored: the edge of the bit just passes the center.
 
   ```text
   warning: bore_leaves_core: operation `op3`: the 10 mm hole `hole` (instance `i5`, profile 0) is more than twice the 3.175 mm tool: a helix along its wall would leave a 3.65 mm core standing, which comes loose in a through hole, so it is not bored; clear it with a Pocket, or use a bigger end mill
@@ -160,7 +160,7 @@ the second with `stock_to_leave_mm: 0` to take the last 0.2 mm off the wall.
 ## Safety
 
 `export` checks the written program of every Bore: every move stays
-within the helix radius of one of its holes' centres, so nothing cuts
+within the helix radius of one of its holes' centers, so nothing cuts
 past the wall you drew, and nothing goes below the stock bottom less
 `through_cut_allowance_mm` ([Safety](safety.md#what-dreamcarve-checks)).
 A Bore is an inside cut, so put it before the Profile that cuts its part

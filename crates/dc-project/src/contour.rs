@@ -18,11 +18,13 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// How height regions are told apart (capability 172). Saved as
-/// `"colour"`, `"layer"`, `"path"` or `"file"`.
+/// `"color"`, `"layer"`, `"path"` or `"file"`; `"colour"` is read as
+/// `"color"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GroupBy {
     /// One distinct fill colour a region.
+    #[serde(rename = "color", alias = "colour")]
     Colour,
     /// One top-level group a region.
     Layer,
@@ -40,7 +42,7 @@ impl GroupBy {
     #[must_use]
     pub const fn tag(self) -> &'static str {
         match self {
-            Self::Colour => "colour",
+            Self::Colour => "color",
             Self::Layer => "layer",
             Self::Path => "path",
             Self::File => "file",
@@ -107,7 +109,9 @@ pub struct ContourPath {
     pub file: u32,
     /// Its element's id, or `path-N` (N counts the file's paths from 1).
     pub id: String,
-    /// Its fill as `#rrggbb`, lower case.
+    /// Its fill as `#rrggbb`, lower case. Saved as `color`; `colour` is
+    /// read as well.
+    #[serde(rename = "color", alias = "colour")]
     pub colour: String,
     /// The key of the top-level group it is in: the group's id, or
     /// `layer-N` for one with none; empty for a path directly under the

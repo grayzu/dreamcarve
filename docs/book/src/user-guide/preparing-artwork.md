@@ -32,11 +32,11 @@ For a whole project, see the quick start [From line art](../quick-start/line-art
 | --- | --- | --- |
 | Letters or shapes overlap | Outlines that cross, which are an error where an operation cuts both | Unite them in the drawing program, or `image-prep` |
 | The hole in a "D" is its own path, filled | Two shapes; the inner is a hole only if an operation targets both | Make it one path with a hole, or `image-prep` |
-| Line art is drawn as strokes | Only each stroke's centre line, an open line no inlay can cut | Turn strokes into areas: Path → Stroke to Path, or `image-prep` |
+| Line art is drawn as strokes | Only each stroke's center line, an open line no inlay can cut | Turn strokes into areas: Path → Stroke to Path, or `image-prep` |
 | A hidden layer or object (`display:none`) | It is left out, and DreamCarve says so | Show it in the drawing program if it should be cut |
 | An object with no paint, zero opacity, or `visibility:hidden` | Its geometry is imported anyway and would be cut | Delete it, or `image-prep` |
 | Live text, a picture, a clip path or a mask | They cannot become shapes; they are skipped, or imported unclipped | Convert text to paths; trace pictures; expand clips and masks |
-| Specks and hairlines, as traced art has | Tiny shapes, a few hundredths of a millimetre across | `image-prep` drops them |
+| Specks and hairlines, as traced art has | Tiny shapes, a few hundredths of a millimeter across | `image-prep` drops them |
 | A page background, a rectangle behind the art | One shape that covers the art | Delete it in the drawing program |
 | Gaps in the outlines of line art | Pockets that are not closed enclose nothing | Close the line in the drawing program |
 
@@ -58,7 +58,7 @@ dreamcarve init messy.svg -o messy.dcv
 Imported 7 shape(s) from messy.svg: page units mm, 1 user unit = 1.0000 mm.
 warning: shapes_overlap: 1 pair(s) of shapes overlap; the first is `sq-a` and `sq-b`, meeting near (18.00, 95.00) mm; unite them or move them apart; `dreamcarve image-prep` would fix this
 warning: svg_hole_as_separate_path: 1 filled path(s) lie wholly inside another filled path; the first is `inner` inside `outer`. They are separate shapes, a hole only where an operation targets both; make each one path with a hole; `dreamcarve image-prep` would fix this
-warning: svg_stroke_only_path: 1 path(s) have a stroke and no fill; the first is `centreline`, stroked 1.200 mm wide. Only its centreline is imported, an open path no Inlay or V-Carve can cut; turn strokes into shapes; `dreamcarve image-prep` would fix this
+warning: svg_stroke_only_path: 1 path(s) have a stroke and no fill; the first is `centreline`, stroked 1.200 mm wide. Only its centerline is imported, an open path no Inlay or V-Carve can cut; turn strokes into shapes; `dreamcarve image-prep` would fix this
 warning: svg_hidden_object: 1 object(s) are in a layer that is not drawn (display:none) and were left out; the first is `old-layer`; show the layer in your drawing program to cut them
 warning: svg_object_not_convertible: 1 text element(s) skipped; convert text to paths in your drawing program
 warning: svg_object_not_convertible: 1 image(s) skipped; trace images in Inkscape first
@@ -74,7 +74,7 @@ to do about it:
 | --- | --- | --- |
 | `shapes_overlap` | Outlines of different paths cross. The message names the first pair and where they meet, and counts the pairs. | Unite the shapes (Path → Union in Inkscape) or move them apart; or `image-prep`, which merges paths that cross. An outline that crosses itself is already an error ([Shapes, holes, and islands](shapes-and-holes.md#11-a-shape-must-not-cross-itself)); this warns earlier, at `init`, before an operation exists. |
 | `svg_hole_as_separate_path` | A filled path lies wholly inside another filled path. The message names both. They are two shapes in the project; the inner is a hole only in an operation that targets both, as [Shapes, holes, and islands](shapes-and-holes.md) says of every nested outline, and a Pocket of the outer path alone would cut across it. An unfilled frame drawn round a design is not reported. | Make each one path with a hole (Path → Combine in Inkscape), or `image-prep`, which does. |
-| `svg_stroke_only_path` | A path has a stroke and no fill, and does not close. `init` imports its centre line, an open path that no Inlay or V-Carve can cut. The message gives the stroke's width. A stroked outline that closes is imported as a closed shape and is not listed. | Path → Stroke to Path, or `image-prep`, which turns every stroke into the area it covers, with its own width, caps and joins. |
+| `svg_stroke_only_path` | A path has a stroke and no fill, and does not close. `init` imports its center line, an open path that no Inlay or V-Carve can cut. The message gives the stroke's width. A stroked outline that closes is imported as a closed shape and is not listed. | Path → Stroke to Path, or `image-prep`, which turns every stroke into the area it covers, with its own width, caps and joins. |
 | `svg_hidden_object` | An object is not drawn. One in a `display:none` layer is left out, and the warning says so. One with `visibility:hidden`, zero opacity, or neither fill nor stroke is imported, since `init` imports geometry whatever its paint, and would be cut; it has a warning of its own. | Show the layer if it should be cut. Delete the others, or `image-prep`, which skips them. |
 | `svg_object_not_convertible` | Live text, an image, a clip path or a mask. Text and images are skipped; shapes inside a clip path or mask are imported whole. | Convert text to paths (Path → Object to Path); trace pictures first ([Tracing a picture](#tracing-a-picture-in-inkscape)); apply clips and masks in the drawing program (Object → Clip → Release, then cut the shapes). `image-prep` skips these too, and counts them. |
 | `feature_below_size` | Pieces or holes narrower, at their widest, than the default `--min-detail` ([below](#the-two-thresholds)) of the design's height. The message counts them and gives the smallest. | Nothing is cut wrongly, but a speck that small is never worth carving, and traced art is full of them. `image-prep` drops them. |
@@ -161,7 +161,7 @@ What it does, in this order:
 3. **Fills are resolved.** Each path's own fill rule (nonzero or even-odd)
    decides what it fills. Paths that cross are merged. A path wholly inside
    another's area is a hole of it, as `init` reads every nested outline, so
-   a ring drawn as two paths comes out as one piece with a hole. Colour
+   a ring drawn as two paths comes out as one piece with a hole. Color
    never decides what is a shape. What remains are separate **pieces**, each
    with its holes.
 4. **The mode.** Shapes mode, the default, makes the filled shapes the
@@ -175,7 +175,7 @@ What it does, in this order:
 The file goes where `-o` says; by default it is the drawing's name with
 `-inlay` added, in the same folder. It **never overwrites** a file that
 exists: it stops and says so. The output has the input's page size, in
-millimetres, and every shape keeps its place, so the result lies exactly
+millimeters, and every shape keeps its place, so the result lies exactly
 over the original.
 
 <!-- doc-test: run -->
@@ -247,7 +247,7 @@ boundaries, with the importer's own warnings. Its closed shapes then go
 through the same steps as an SVG's filled paths: shapes that cross are
 merged, a shape wholly inside another is a hole of it, specks are dropped
 and edges smoothed, and `--regions` works the same. The result is an SVG in
-millimetres, at the drawing's own size and place, which `init` imports with
+millimeters, at the drawing's own size and place, which `init` imports with
 no warnings.
 
 A DXF has no strokes: a line or an open polyline has no width, so there is
@@ -378,7 +378,7 @@ it. [From line art](../quick-start/line-art.md) does exactly this.
 
 Both thresholds are a percentage of the **design's height**, the height of
 the visible geometry's bounding box, strokes included; the report prints
-that height, so you can see what the percentage came to in millimetres.
+that height, so you can see what the percentage came to in millimeters.
 Each runs from 0 to 5, and 0 turns it off. A value outside the range is the
 error `prep_threshold_range`, exit status 2, and nothing is written.
 
@@ -432,7 +432,7 @@ it is enforced.
   detail, holes filled, and how far smoothing moved edges.
 - **Thinnest piece** is how wide the narrowest piece is typically, the
   median of its widths along its length, so a tapering tip does not count,
-  in millimetres and as a share of the height.
+  in millimeters and as a share of the height.
 - **Narrowest gap** is the narrowest space between pieces. In regions mode
   it is called **the board ridge between pockets**: the narrowest strip of
   light board that will stand between two plugs.

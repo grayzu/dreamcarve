@@ -708,7 +708,7 @@ fn relink_model(args: &ModelRelinkArgs) -> Result<(), Failure> {
 /// `model set`: each flag is one [`ModelEdit`], made in a fixed order
 /// (how the model stands, a heightmap's settings and Invert, the sizes,
 /// the Top, a heightmap's Depth, the name), and the project is saved
-/// once. `--centre` is the window's *Centre in thickness*, an edit of
+/// once. `--center` is the window's *Center in thickness*, an edit of
 /// each instance after the Depth. A size, the Top and the Depth are an
 /// instance's: they are set on every instance of the model.
 fn set(args: &ModelSetArgs) -> Result<(), Failure> {

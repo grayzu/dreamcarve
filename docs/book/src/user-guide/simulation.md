@@ -23,11 +23,11 @@ The stock is a block of its width, height and thickness, standing on the
 it. Where a cut goes through the stock, the bed shows. Tabs stand where
 the Profile left them.
 
-The stock is one colour, lit from two sides so that walls, floors and
+The stock is one color, lit from two sides so that walls, floors and
 slopes read at a glance, and a little darker the deeper it is cut.
 Nothing is drawn as wood grain.
 
-![The Simulate step with the plaque finished: the stock in 3D on its bed, the operations and Result in the panel at the left, the views at the top left, Colour at the top right and the transport at the bottom](figures/app/sim-finished.png)
+![The Simulate step with the plaque finished: the stock in 3D on its bed, the operations and Result in the panel at the left, the views at the top left, Color at the top right and the transport at the bottom](figures/app/sim-finished.png)
 
 The simulation is made when you open the step, and made again a moment
 after any change to the project. While it is being made, the last result
@@ -102,7 +102,7 @@ Opening the step shows the finished stock, not the start.
 ## Operation by operation
 
 The panel lists the enabled operations in cut order, each with its
-colour, its tool and the time its moves take. Click a row for the stock
+color, its tool and the time its moves take. Click a row for the stock
 as that operation leaves it, with every operation before it cut. The
 rows the playback has not reached are dimmed, and the row being cut
 shows how far through it is.
@@ -147,7 +147,7 @@ simulate` prints the same lines
 
 Tick **Uncut material** to see where the finished stock still stands
 above what the shapes ask for. Those places are tinted in the warning
-colour on the stock and listed by operation:
+color on the stock and listed by operation:
 
 *Square recess · 4 places · 8.7 mm² · up to 6.0 mm*
 
@@ -165,7 +165,7 @@ reach is often what you want. Tabs are not uncut material.
 to count: 0.3 mm unless you change it, from 0.05 to 5 mm.
 
 A place narrower than about two cells is not found. The sliver a 1/8 in
-bit leaves in the corner of a hexagon is a quarter of a millimetre wide,
+bit leaves in the corner of a hexagon is a quarter of a millimeter wide,
 and no quality shows it on a large stock.
 
 In a project with a model, a Surface Finish asks for the model's surface
@@ -181,7 +181,7 @@ A **gouge** is the opposite: a cut into material that was meant to
 stay. It is looked for in a project with a model that is not hidden:
 every place the finished stock is lower than a model's surface, or than
 the stock top over a shape a surface operation keeps out of, by more
-than the threshold. The places are tinted in the error colour on the
+than the threshold. The places are tinted in the error color on the
 stock and listed under **Gouges**, by the operation that cut them:
 
 *Square recess · 1 place · 648.8 mm² · up to 6 mm*
@@ -226,7 +226,7 @@ shows the wall the cut leaves under an overhang.
 The stock hides what it covers. At a **Stock opacity** of 100 % a model
 shows only where the cut has reached it, or gone below it: a finished
 surface turns pale, and material still to come off stays the stock's
-colour. So on a job that has not cut down to the model yet, turning
+color. So on a job that has not cut down to the model yet, turning
 **Model** on may change nothing you can see, and the row says so under
 it: *The stock hides the model where it has not been cut: lower Stock
 opacity to see through it*. Lower **Stock opacity** and the stock becomes a veil with the
@@ -273,7 +273,7 @@ where the two sides' cuts meet or pass each other.
   turn, slide or zoom the view yourself, or choose a view, the playback
   leaves it where you put it until you next press the switch. The
   bottom side's tool is drawn coming from below.
-- **The underside** is lit as if the stock lay turned over, coloured by
+- **The underside** is lit as if the stock lay turned over, colored by
   the bottom side's operations, and tinted by its own uncut material
   and gouges. The read-out reads the top face, and says nothing while
   the view looks from below.
@@ -295,23 +295,23 @@ time, and writes a picture a side
 | Setting | Does |
 | --- | --- |
 | **Quality** | How finely the stock is divided: **Draft**, **Standard** or **Fine**, 512, 1024 or 2048 cells along its longer side. The cell size is shown under it |
-| **Colour** | **Material**: one colour. **By operation**: each cut place takes the colour of the operation that cut it last. **By depth**: each cut place takes its depth's colour, from the stock top to the deepest cut. The uncut top keeps the material's colour in all three |
+| **Color** | **Material**: one color. **By operation**: each cut place takes the color of the operation that cut it last. **By depth**: each cut place takes its depth's color, from the stock top to the deepest cut. The uncut top keeps the material's color in all three |
 | **Stock opacity** | How solid the stock is drawn, from 10 % to 100 % (the default), in steps of 5 %. Below 100 % the toolpath, the tool, the bed and the origin show through the stock, and so do the models while **Model** is on. Drag the slider or click along it; with the keyboard on it, the arrow keys step it |
 | **Layers** | What is drawn besides the stock: the tool, the toolpath of the operation being shown, its rapids, the bed and the origin; and **Model**, the project's models as they are ([above](#the-model-layer)) |
 
 The stock is divided into square **cells**, each holding one height. A
 wall's position is true to within one cell, and a depth is true at a
-cell's centre. A finer quality shows smaller things and takes longer to
+cell's center. A finer quality shows smaller things and takes longer to
 make.
 
 To follow a toolpath that the stock hides, the path at the bottom of a
 deep, narrow cut or one under stock not yet cut, turn on **Layers ▸
 Toolpath** and lower **Stock opacity**. Only the stock's nearest surface
 is laid over what is behind it, so the stock reads as one veil, not a
-tangle of walls seen through one another. The colours and the uncut
+tangle of walls seen through one another. The colors and the uncut
 material highlight are drawn at the same opacity.
 
-![The plaque coloured by depth: pale blue near the top, dark blue at the cut-out, the walls shading down their height, and the depth legend at the top right with a tick for each operation](figures/app/sim-by-depth.png)
+![The plaque colored by depth: pale blue near the top, dark blue at the cut-out, the walls shading down their height, and the depth legend at the top right with a tick for each operation](figures/app/sim-by-depth.png)
 
 These settings, the Model layer, the thresholds of uncut material and
 gouges, and the speed you last chose, are remembered between sessions in

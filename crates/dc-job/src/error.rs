@@ -72,7 +72,7 @@ pub enum JobError {
     /// A mesh file states no units and none was chosen (phase 7
     /// functional spec, capability 129): an STL or an OBJ.
     #[error(
-        "the file does not say what its units are: choose millimetres or inches \
+        "the file does not say what its units are: choose millimeters or inches \
          (DreamCarve does not guess a size)"
     )]
     ModelUnits,

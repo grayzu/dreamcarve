@@ -277,15 +277,15 @@ dreamcarve check lake.dcv
 ```text
 warning: tool_change_avoidable: tool `t1` (`1/4 end mill`) is used by operations `op1`, `op3`, which do not run one after another, so it is fitted more than once; put those operations next to each other to save a tool change (operations always run in the order listed)
 Program 1 (T1):
-  Extents (machine coordinates, mm, tool centre): X 21.332..78.678, Y 19.478..60.518, Z -4.000..15.000
+  Extents (machine coordinates, mm, tool center): X 21.332..78.678, Y 19.478..60.518, Z -4.000..15.000
     The cutter's edge reaches X 18.157..81.853, Y 16.303..63.693; keep clamps outside that.
   Estimated time: 50 s (cutting 47 s, dwells 3 s); 207 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 2 (T2):
-  Extents (machine coordinates, mm, tool centre): X 8.413..91.587, Y 8.808..71.263, Z -6.000..15.000
+  Extents (machine coordinates, mm, tool center): X 8.413..91.587, Y 8.808..71.263, Z -6.000..15.000
     The cutter's edge reaches X 6.825..93.175, Y 7.220..72.851; keep clamps outside that.
   Estimated time: 7 min 9 s (cutting 7 min 6 s, dwells 3 s); 15 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 3 (T1):
-  Extents (machine coordinates, mm, tool centre): X 3.825..93.175, Y 6.825..73.175, Z -12.200..15.000
+  Extents (machine coordinates, mm, tool center): X 3.825..93.175, Y 6.825..73.175, Z -12.200..15.000
     The cutter's edge reaches X 0.650..96.350, Y 3.650..76.350; keep clamps outside that.
   Estimated time: 1 min 26 s (cutting 1 min 23 s, dwells 3 s); 281 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 9 min 25 s (cutting 9 min 16 s, dwells 9 s); 503 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.

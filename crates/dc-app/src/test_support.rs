@@ -98,6 +98,60 @@ impl Harness {
     }
 }
 
+/// British spellings the window and the command line must not show: the
+/// maintainer asked for US spelling in the UI (2026-12-12). This is the
+/// one list the guards share, the string table's
+/// `no_entry_is_in_british_spelling` and the command line's
+/// `every_help_page_is_in_us_spelling`; add a word here, never there. Each
+/// is matched as a whole word, ignoring case.
+pub const BRITISH_SPELLINGS: &[&str] = &[
+    "colour",
+    "colours",
+    "coloured",
+    "centre",
+    "centres",
+    "centred",
+    "centring",
+    "centreline",
+    "grey",
+    "greyed",
+    "metre",
+    "metres",
+    "millimetre",
+    "millimetres",
+    "centimetre",
+    "centimetres",
+    "anticlockwise",
+    "behaviour",
+    "neighbour",
+    "labelled",
+    "modelling",
+    "modeller",
+    "catalogue",
+    "normalise",
+    "normalised",
+    "recognise",
+    "recognised",
+    "organise",
+    "organised",
+    "summarise",
+    "summarised",
+];
+
+/// The words of `text` that are on [`BRITISH_SPELLINGS`], in order. A
+/// word is a run of letters, so `image_colour_converted` holds `colour`.
+#[must_use]
+pub fn british_spellings(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphabetic())
+        .filter(|word| {
+            BRITISH_SPELLINGS
+                .iter()
+                .any(|british| word.eq_ignore_ascii_case(british))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

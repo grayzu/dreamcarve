@@ -1,6 +1,6 @@
 # Drill operation
 
-A **Drill** plunges the bit straight down at the centre of each circle:
+A **Drill** plunges the bit straight down at the center of each circle:
 dowel holes, screw holes, pilot holes. The bit never moves sideways in the
 material, so the hole comes out the size of the bit. A circle smaller than
 the bit is not drilled unless you say so ([Holes smaller than the
@@ -95,7 +95,7 @@ A target outline is a hole when it is closed and every point of it lies
 on one circle, within the project's `flatten_tolerance_mm`. That takes a
 circle however it was drawn: an SVG `<circle>`, a DXF `CIRCLE`, four
 quarter arcs, the arcs a drawing program's Bézier circle is imported
-as, or a polygon of many short lines. The hole is drilled at the circle's centre.
+as, or a polygon of many short lines. The hole is drilled at the circle's center.
 
 Anything else, a rectangle, a slot, an ellipse or an open path, is skipped
 and `check` warns `drill_target_not_circle`, naming it. The circles of the
@@ -182,7 +182,7 @@ same. A project exported again gives a different peck program.
   chips leave with the bit. The bit then drops back down quickly, at rapid
   speed, to 0.5 mm above the depth it reached, and feeds on from there.
   Use it for deep holes and for materials that pack chips, such as MDF
-  and aluminium.
+  and aluminum.
 - `{ "chip_break": { "gap_mm": 0.5 } }` lifts only `gap_mm`, more than 0,
   then feeds on (VCarve "Retract above the height of the previous pass",
   Fusion "Chip breaking"). The short lift snaps a long chip without the
@@ -201,7 +201,7 @@ line: `G4 P0.500` on grblHAL and GRBL, which take seconds.
 
 A **countersink** is a cone cut round the top of a hole, so a flat-head
 screw sits flush. The `countersink` cycle plunges a V-bit once at the
-centre of each circle, just deep enough for its sides to open a cone of
+center of each circle, just deep enough for its sides to open a cone of
 the width you ask for. It is a Drill of its own, usually on the same
 circles as an earlier Drill that made the holes. PureCutCNC calls it the
 `countersink` drill type; VCarve has no countersink cycle, and Fusion's
@@ -294,7 +294,7 @@ top. The project must be able to see that floor:
   [V-Carve: start depth](v-carve.md#start-depth)).
 
 "The whole V-bit" is the disc of the countersink tool's diameter at each
-circle's centre, not the circle or the mouth: the bit is that wide above
+circle's center, not the circle or the mouth: the bit is that wide above
 the mouth, and its shank must not touch a wall. Every circle among the
 targets counts, including one the mouth rule skips. Of a Pocket and a
 V-Carve that both hold the bit, the one later in the list counts.
@@ -337,7 +337,7 @@ For each hole, nearest first as for every Drill:
 2. Rapid down to the retract height, `retract_mm` above the **stock
    top**, not above the start plane: a rapid to 1 mm above a floor would
    end in the stock wherever the floor was not cleared.
-3. Plunge at the plunge rate, straight down at the hole's centre, through
+3. Plunge at the plunge rate, straight down at the hole's center, through
    the air over the floor and on to `depth` below the start plane. Wait
    `dwell_s` if set.
 4. Rapid straight up to safe Z.
@@ -353,7 +353,7 @@ and `G1` moves (and `G4` for a dwell), on every controller, with
 `use_canned_cycles` on or off, and with no `canned_cycle_expanded`
 warning: the motion is a simple plunge, but its depth is derived from the
 mouth and the bit, which a controller's `G81` cannot say. The safety
-check holds every countersink plunge to its hole's centre and to exactly
+check holds every countersink plunge to its hole's center and to exactly
 that depth ([Safety](safety.md#what-dreamcarve-checks), rule 15).
 
 ## Retract height

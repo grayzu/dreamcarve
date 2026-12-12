@@ -35,7 +35,7 @@ pub enum TextError {
         reason: String,
     },
     /// The font has no outlines to cut: a bitmap or colour font.
-    #[error("this font has no outlines: a bitmap or colour font cannot be cut")]
+    #[error("this font has no outlines: a bitmap or color font cannot be cut")]
     NoOutlines,
     /// The capital height asked is no size.
     #[error("the text height must be a size above 0, not {height_mm}")]

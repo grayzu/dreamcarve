@@ -1580,13 +1580,13 @@ fn fitting_splits_a_short_stretch_off_the_axis() {
 #[test]
 fn chains_refuse_a_graph_that_is_not_one() {
     let dangling = graph(&[(0.0, 0.0, 1.0), (1.0, 0.0, 1.0)], &[&[1], &[0, 5]]);
-    let lacks = CamError::internal("a medial graph's node has a neighbour the graph lacks");
+    let lacks = CamError::internal("a medial graph's node has a neighbor the graph lacks");
     assert_eq!(medial::extract_chains(&dangling), Err(lacks.clone()));
     let uneven = graph(&[(0.0, 0.0, 1.0), (1.0, 0.0, 1.0)], &[&[1]]);
     assert_eq!(
         medial::extract_chains(&uneven),
         Err(CamError::internal(
-            "a medial graph's nodes and their neighbour lists differ in number"
+            "a medial graph's nodes and their neighbor lists differ in number"
         ))
     );
     // And so no runs are made of it.

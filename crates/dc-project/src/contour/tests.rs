@@ -116,12 +116,35 @@ fn a_path_round_trips_through_json() {
     assert_eq!(serde_json::from_str::<ContourPath>(&text).unwrap(), p);
     assert_eq!(
         serde_json::to_string(&GroupBy::Colour).unwrap(),
-        "\"colour\""
+        "\"color\""
     );
     assert_eq!(
         serde_json::to_string(&PathFillRule::Evenodd).unwrap(),
         "\"evenodd\""
     );
+}
+
+/// US spelling (2026-12-12): Group by Color and a path's fill are
+/// written `"color"`, and a file that says `"colour"` for either reads
+/// the same; the command line's tag is the US one.
+#[test]
+fn color_is_written_and_colour_is_read() {
+    let p = path(0, "a", "#ff0000", "l1");
+    let text = serde_json::to_string(&p).unwrap();
+    assert!(text.contains("\"color\":\"#ff0000\""), "{text}");
+    assert!(!text.contains("colour"), "{text}");
+    let old = text.replace("\"color\"", "\"colour\"");
+    assert_ne!(old, text);
+    assert_eq!(serde_json::from_str::<ContourPath>(&old).unwrap(), p);
+    assert_eq!(
+        serde_json::from_str::<GroupBy>("\"colour\"").unwrap(),
+        GroupBy::Colour
+    );
+    assert_eq!(
+        serde_json::from_str::<GroupBy>("\"color\"").unwrap(),
+        GroupBy::Colour
+    );
+    assert_eq!(GroupBy::Colour.tag(), "color");
 }
 
 mod levels {

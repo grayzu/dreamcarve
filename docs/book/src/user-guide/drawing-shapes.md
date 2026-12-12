@@ -58,11 +58,11 @@ the zoom.
 | **Arc** | A | The arc's end, then a point it passes through |
 | **Spline** | S | Points the curve passes through |
 | **Rectangle** | M | Two opposite corners |
-| **Circle** | C | The centre, then a point on the circle |
-| **Ellipse** | E | The centre, then a corner of its box |
-| **Polygon** | G | The centre, then where a corner points |
-| **Slot** | O | The centres of its two ends, then its width |
-| **Gear** | | The centre, then a point on the outside circle |
+| **Circle** | C | The center, then a point on the circle |
+| **Ellipse** | E | The center, then a corner of its box |
+| **Polygon** | G | The center, then where a corner points |
+| **Slot** | O | The centers of its two ends, then its width |
+| **Gear** | | The center, then a point on the outside circle |
 | **Text** | Shift+T | Where the text starts, then its words ([Text and fonts](text.md)) |
 
 A drawing tool **stays in hand** after each shape, with the choices you
@@ -98,7 +98,7 @@ Every step of every tool can be **typed** instead of clicked:
 - A field takes what any length field takes: `6.35`, `1/4 in`,
   `2 1/2 in`, or a sum such as `18 / 2 + 0.3`
   ([Formulas](keyboard.md#formulas)). An angle is in degrees,
-  anticlockwise from the X axis.
+  counterclockwise from the X axis.
 - A value the tool cannot use, such as a width of zero, marks its field
   and draws nothing.
 
@@ -108,7 +108,7 @@ while you drag or resize it.
 You can also use the pointer alone. Click each point, or press at the
 first and drag to the second. **Shift** makes a rectangle square and an
 ellipse a circle, and holds a line to steps of 15°. **Alt** draws a
-rectangle from its centre. The pointer snaps as you move it; see
+rectangle from its center. The pointer snaps as you move it; see
 [Snapping and the grid](snapping.md).
 
 ## Shapes that keep their sizes
@@ -123,11 +123,11 @@ has its sizes under the heading that names it, above X, Y, W and H:
 | Circle | **Diameter** |
 | Ellipse | **Width**, **Height** |
 | Polygon | **Sides** (3 to 50), **Radius**, **Measure** Inscribed or Circumscribed |
-| Slot | **Length**, between the centres of its ends, and **Width** |
+| Slot | **Length**, between the centers of its ends, and **Width** |
 | Gear | See [Gears](#gears) |
 | Text | See [Text and fonts](text.md) |
 
-Typing a size changes the shape about its own centre, in one undo step.
+Typing a size changes the shape about its own center, in one undo step.
 Every [linked copy](copies-and-arrays.md) changes with it.
 
 Some notes on the sizes:
@@ -205,7 +205,7 @@ To make one path of pieces already drawn apart, use
 
 The **Gear** tool's sizes and choices are in the tool bar as soon as
 you pick it, as a polygon's sides are. Set them first, then click the
-centre and a point on the outside circle, or type the **Outside
+center and a point on the outside circle, or type the **Outside
 diameter**. The gear is previewed as you move the pointer, and the
 second click draws it:
 
@@ -218,7 +218,7 @@ second click draws it:
 | **Whole depth** | From the tip of a tooth to its root |
 | **Root** | Rounded, Flat or Sharp, with a **Root fillet** when rounded |
 | **Crest** | Flat or Rounded, with a **Crest radius** when rounded |
-| **Bore diameter** | A hole at the centre; 0 or empty for none |
+| **Bore diameter** | A hole at the center; 0 or empty for none |
 
 The tool keeps what you set for the gears that follow. Until you type
 one, the **Whole depth**, **Root fillet** and **Crest radius** follow

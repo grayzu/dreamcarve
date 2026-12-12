@@ -282,6 +282,49 @@ fn no_arguments_prints_usage_and_fails() {
     assert!(stderr.contains("Usage"), "stderr was: {stderr}");
 }
 
+/// US spelling (2026-12-12): the help of the binary and of every
+/// command and subcommand, found by walking each page's `Commands:`, has
+/// no word on `dc_app::test_support::BRITISH_SPELLINGS`.
+#[test]
+fn every_help_page_is_in_us_spelling() {
+    let mut pending: Vec<Vec<String>> = vec![Vec::new()];
+    let mut pages = 0;
+    let mut wrong = Vec::new();
+    while let Some(path) = pending.pop() {
+        let mut args: Vec<&str> = path.iter().map(String::as_str).collect();
+        args.push("--help");
+        let out = dreamcarve().args(&args).output().expect("binary runs");
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {}", stderr(&out));
+        let help = stdout(&out);
+        pages += 1;
+        let found = dc_app::test_support::british_spellings(&help);
+        if !found.is_empty() {
+            wrong.push(format!("{}: {found:?}", path.join(" ")));
+        }
+        let commands = help
+            .lines()
+            .skip_while(|line| line.trim() != "Commands:")
+            .skip(1)
+            .take_while(|line| !line.trim().is_empty());
+        for line in commands {
+            let Some(name) = line.split_whitespace().next() else {
+                continue;
+            };
+            if name != "help" {
+                let mut next = path.clone();
+                next.push(name.to_owned());
+                pending.push(next);
+            }
+        }
+    }
+    assert!(pages > 20, "only {pages} help pages were found");
+    assert!(
+        wrong.is_empty(),
+        "these help pages are in British spelling:\n{}",
+        wrong.join("\n")
+    );
+}
+
 /// End to end on the phase 1 test part: `init` on `fixtures/coaster.svg`,
 /// the feeds from the functional spec's "Test part" table filled in (1500,
 /// 500, 18000), the quick start's measured 11.8 mm thickness, and a depth

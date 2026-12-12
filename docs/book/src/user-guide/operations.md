@@ -9,7 +9,7 @@ wood; this one describes the parts of the app they all share.
 The examples use the plaque of the
 [app quick start](../quick-start/app.md#the-plaque-a-second-tool).
 
-![The Operations step of the plaque: five operations in the list, each with a grip, a ticked box, a coloured glyph, its name, its kind and tool, and an eye; "Cut out" is selected and its editor is in the Inspector, with Setup's rows (Targets outline, Tool 1/4 end mill (T1), Side Outside, Depth 12 mm, Tab request on with a count of 4) over six closed groups that each say what they hold](figures/app/operations-step.png)
+![The Operations step of the plaque: five operations in the list, each with a grip, a ticked box, a colored glyph, its name, its kind and tool, and an eye; "Cut out" is selected and its editor is in the Inspector, with Setup's rows (Targets outline, Tool 1/4 end mill (T1), Side Outside, Depth 12 mm, Tab request on with a count of 4) over six closed groups that each say what they hold](figures/app/operations-step.png)
 
 ## The list
 
@@ -20,7 +20,7 @@ machine cuts the top one first. From the left, a row has:
 | --- | --- |
 | A **grip** | Drag the row up or down by it to change the cut order |
 | A **tick box** | Unticked, the operation is left out of the programs and its time out of the estimate, with the warning `operation_disabled` to remind you. It keeps all its settings |
-| A **glyph** for the kind | Coloured by the row's place in the list: blue, red, green, purple, orange, and so on for eight colours. The operation's toolpath is the same colour |
+| A **glyph** for the kind | Colored by the row's place in the list: blue, red, green, purple, orange, and so on for eight colors. The operation's toolpath is the same color |
 | The **name**, and under it the kind and the tool | Click the row to open the operation in the Inspector |
 | An **eye** | Hides the operation's toolpath on the Viewport. This is how you look at the job, not part of it: a hidden toolpath is still exported |
 | A **status mark** at the right | A spinner while the toolpath is worked out, a warning mark with a count, or a red mark for an error. Nothing when the operation is clean |
@@ -33,12 +33,12 @@ the editor: the one already open if it does, otherwise the first in the
 list that does. When nothing cuts the shape, the editor closes, so what
 you type next never lands in an operation you were not looking at.
 
-> **Toolpath colours.** Each toolpath has its row's colour, whatever
+> **Toolpath colors.** Each toolpath has its row's color, whatever
 > the operation is made of: a V-Carve's or an Inlay's clearing passes are
-> the operation's colour, drawn lighter than the V-bit's lines, and an
-> Inlay is one colour on both boards. Unticking an operation, or one
-> that cannot be worked out, changes no other operation's colour. The
-> **Layers** key lists the same colours.
+> the operation's color, drawn lighter than the V-bit's lines, and an
+> Inlay is one color on both boards. Unticking an operation, or one
+> that cannot be worked out, changes no other operation's color. The
+> **Layers** key lists the same colors.
 
 Over the list are three buttons:
 
@@ -78,7 +78,7 @@ from the top side only. A project with one side has no switch.
 
 An operation may have a **twin** on the other side, kept equal to it:
 **Copy to the other side** on a row's menu makes one, and a twin's row
-has a link glyph and the other side's name in grey
+has a link glyph and the other side's name in gray
 ([Twins](two-sided.md#twins)).
 
 ## Adding an operation
@@ -88,11 +88,11 @@ has a link glyph and the other side's name in grey
    step.
 2. On the **Operations** step, click **Add** and choose the kind.
 
-![The Add menu with the plaque's squiggle, an open path, selected: Profile and Engrave at the top, and under a line, greyed, Pocket "An open path cannot take a Pocket", Drill "A Drill needs circles", Bore "A Bore needs circles", V-Carve, Inlay, and Photo V-Carve "A Photo V-Carve needs a picture"](figures/app/operations-add-menu.png)
+![The Add menu with the plaque's squiggle, an open path, selected: Profile and Engrave at the top, and under a line, grayed, Pocket "An open path cannot take a Pocket", Drill "A Drill needs circles", Bore "A Bore needs circles", V-Carve, Inlay, and Photo V-Carve "A Photo V-Carve needs a picture"](figures/app/operations-add-menu.png)
 
 The menu lists the kinds the selection can take first. The others are
-under a line, greyed, each with its reason. With nothing selected every
-kind is greyed, and the menu says *Select shapes to add an operation*.
+under a line, grayed, each with its reason. With nothing selected every
+kind is grayed, and the menu says *Select shapes to add an operation*.
 
 | Kind | Needs | Chapter |
 | --- | --- | --- |
@@ -108,7 +108,7 @@ kind is greyed, and the menu says *Select shapes to add an operation*.
 | **Surface Finish** | A model, not shapes | [Surface Finish](surface-finish.md#in-the-app) |
 
 In a project with a model, Surface Rough and Surface Finish are at the
-head of the menu; in one without, they are listed greyed with *needs a
+head of the menu; in one without, they are listed grayed with *needs a
 model*. A new surface operation cuts the selected models, or the
 project's only model when none is selected, and starts with **No tool**:
 its Tool picker lists only the bits it can cut with, and says why.
@@ -157,7 +157,7 @@ has a table of its rows beside those field names.
 
 The **Targets** row says what the operation cuts: the shape's name when
 it is one, `outline`, or a count, `2 shapes`. While an operation is
-selected its targets are outlined in its colour on the Viewport and the
+selected its targets are outlined in its color on the Viewport and the
 other shapes fade, and on the Design step each target's row has a mark.
 
 There are three ways to change them.
@@ -166,7 +166,7 @@ There are three ways to change them.
 top of the Viewport says what you are doing, and the step panel shows
 the Design step's list with a tick box on every row:
 
-![Editing the targets of the Panel pocket: the bar "Editing targets of “Panel”: click shapes to add or remove them" with Cancel and Done; the Design step's list with ticks on pocket, island and square; and the square outlined in the operation's colour on the Viewport](figures/app/operations-targets.png)
+![Editing the targets of the Panel pocket: the bar "Editing targets of “Panel”: click shapes to add or remove them" with Cancel and Done; the Design step's list with ticks on pocket, island and square; and the square outlined in the operation's color on the Viewport](figures/app/operations-targets.png)
 
 Click a shape on the Viewport, or its row, to add it or take it out. A
 box dragged on the stock adds every shape it touches; with Alt (⌥ on
@@ -212,7 +212,7 @@ A value DreamCarve will not guess is outlined in red and says
 draws no toolpath, and nothing can be exported.
 
 A value the **tool** can give is empty to begin with and shows the tool's
-in grey: **Step-down** reads `tool's: 4 mm`, a Pocket's **Stepover**
+in gray: **Step-down** reads `tool's: 4 mm`, a Pocket's **Stepover**
 `tool's: 40 %`. Leave it empty to follow the tool. Type a value to give
 this operation its own; a small arrow then appears in the field, **Use
 the tool's value**, which empties it again.
@@ -223,7 +223,7 @@ the tool's value**, which empties it again.
 
 The **Depth** of a Profile, a Pocket, an Engrave, a Bore or a plain
 Drill is one of four things. It stays one field: you see the depth in
-millimetres (or inches), with the choice in front of it in grey.
+millimeters (or inches), with the choice in front of it in gray.
 
 | Choice | The field reads | It cuts |
 | --- | --- | --- |

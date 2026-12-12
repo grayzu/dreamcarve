@@ -542,7 +542,7 @@ impl Layout {
         let (kind, usual_samples) = match self.photometric {
             0 | 1 => ("gray".to_owned(), 1),
             2 => ("RGB".to_owned(), 3),
-            3 => ("palette colour".to_owned(), 1),
+            3 => ("palette color".to_owned(), 1),
             5 => ("CMYK".to_owned(), 4),
             6 => ("YCbCr".to_owned(), 3),
             8 | 9 => ("Lab".to_owned(), 3),

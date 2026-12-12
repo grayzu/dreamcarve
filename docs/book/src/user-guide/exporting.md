@@ -23,7 +23,7 @@ A finding is one of three kinds.
 
 The status bar counts each kind, or says *No problems*. The **Warnings**
 button in the rail carries the count of the worst kind found, in its
-colour. A step whose content has an error or a warning has a dot in the
+color. A step whose content has an error or a warning has a dot in the
 rail ([The app](the-app.md#the-six-steps)).
 
 ## The Warnings drawer
@@ -87,7 +87,7 @@ little longer.
 While an error blocks export, the step lists it, and **Export G-code** is
 off, with the reason beside it:
 
-![The Export step blocked: "1 error blocks export" in a red card with a Show button, and under it the finding, that the 1/8 end mill's feed is not set; at the foot, "1 error blocks export" beside a greyed Export G-code](figures/app/export-blocked.png)
+![The Export step blocked: "1 error blocks export" in a red card with a Show button, and under it the finding, that the 1/8 end mill's feed is not set; at the foot, "1 error blocks export" beside a grayed Export G-code](figures/app/export-blocked.png)
 
 Click the finding to go and fix it. **Show** opens the Warnings drawer.
 Warnings are not listed here; the counts at the top include them. Read

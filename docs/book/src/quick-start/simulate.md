@@ -24,7 +24,7 @@ Click **Simulate** in the rail, between Operations and Export, or press
 Ctrl 5 (⌘5 on macOS). For a moment the status bar says *Simulating…*;
 then the Viewport shows the finished plaque as a solid block:
 
-![The Simulate step: the plaque as a grey-blue block on a dark bed, with its panel pocketed round a round island, a square recess notched at its corners, an engraved border and squiggle, four holes and the cut-out all the way round; at the left the five operations with their times, and at the bottom a transport with Play, a scrubber and a speed](figures/app/sim-01-finished.png)
+![The Simulate step: the plaque as a gray-blue block on a dark bed, with its panel pocketed round a round island, a square recess notched at its corners, an engraved border and squiggle, four holes and the cut-out all the way round; at the left the five operations with their times, and at the bottom a transport with Play, a scrubber and a speed](figures/app/sim-01-finished.png)
 
 - the large panel pocketed 4 mm deep, with the round island left
   standing in it;
@@ -85,13 +85,13 @@ while the plaque is still part of the board, and the cut-out comes last.
 ## 4. See which operation cut what
 
 At the top right, choose **By operation**. Every cut surface takes the
-colour of the operation that cut it last, the same colours as the list.
-The walls of the cut-out are the cut-out's colour; the floor of the
+color of the operation that cut it last, the same colors as the list.
+The walls of the cut-out are the cut-out's color; the floor of the
 recess is the recess's.
 
-![The plaque coloured by operation: the panel's floor, the recess, the border and the cut-out's walls each in the colour of its row in the list](figures/app/sim-04-by-operation.png)
+![The plaque colored by operation: the panel's floor, the recess, the border and the cut-out's walls each in the color of its row in the list](figures/app/sim-04-by-operation.png)
 
-**By depth** colours every cut surface by how deep it is, pale near the
+**By depth** colors every cut surface by how deep it is, pale near the
 top of the stock and dark at the deepest cut, with a legend at the right.
 **Material** brings back the plain stock.
 
@@ -135,7 +135,7 @@ program asks. A drill and an engraving bit are cut as plain flat
 cylinders, because the project holds no point angle for them, and the
 panel says so when you use one.
 
-So a clean simulation is a good sign, not a licence. Air cut first, as
+So a clean simulation is a good sign, not a license. Air cut first, as
 every quick start says, and read [Safety](../user-guide/safety.md).
 
 ## Next steps

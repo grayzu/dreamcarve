@@ -111,7 +111,7 @@ project.
 
 The **Heights** group, under this one, holds the heights the
 post-processor writes: the clearance height, the tool-change height,
-which is greyed with the reason on a controller without `G53`, and the
+which is grayed with the reason on a controller without `G53`, and the
 park point
 ([Heights: clearance, tool change and park](#heights-clearance-tool-change-and-park)).
 
@@ -177,7 +177,7 @@ instead, add `--reset-settings`
 | --- | --- |
 | grblHAL v2, GRBL v2 | The first line is `( Project: coaster )` (GRBL: `; Project: coaster`) instead of `( coaster )` (`; coaster`). Some controllers act on a comment that starts with a keyword, such as `(MSG, …)` or `(ABORT, …)` on grblHAL, so the project name never starts one. Nothing else in the program changes. |
 | grblHAL v3, GRBL v3 | The header has `G80` and then `G40` after `G94`, and so does the setup written again after every pause and tool change. They cancel a drilling cycle and cutter compensation left on by an earlier job or by commands you typed, so neither changes the program's moves. Nothing else in the program changes. See [Modes the header cancels](#modes-the-header-cancels). |
-| LinuxCNC v2, Mach3 v2, UCCNC v2 | The header no longer has `G49` (`G90 G17 G40 G80 G94`; Mach3 `G90 G94 G17 G40 G80`). If a tool length offset was active when you set Z zero, version 1's `G49` cancelled it and moved every Z by its length, which could cut deeper than the drawing. Nothing else in the program changes. Upgrade a version 1 project with `export --post <id>`. |
+| LinuxCNC v2, Mach3 v2, UCCNC v2 | The header no longer has `G49` (`G90 G17 G40 G80 G94`; Mach3 `G90 G94 G17 G40 G80`). If a tool length offset was active when you set Z zero, version 1's `G49` canceled it and moved every Z by its length, which could cut deeper than the drawing. Nothing else in the program changes. Upgrade a version 1 project with `export --post <id>`. |
 | Mach3 v3, UCCNC v3 | The header has a `G50` line and a `G69` line after the modal line, and so does the setup written again after every pause. `G50` sets every axis scale back to 1 and `G69` cancels a rotation, so a `G51` or `G68` left on by an earlier program or by commands you typed cannot scale, mirror or rotate the job. Nothing else in the program changes, except that Mach3's line numbers after them move on by 20. Upgrade a version 1 or 2 project with `export --post <id>`. See [Controllers compared](#controllers-compared). |
 | grblHAL v4 | The header has a `G50` line after `G40`, and so does the setup written again after every pause and tool change. `G50` sets the axis scale back to 1, so a `G51` left on by commands you typed cannot scale or mirror the job. grblHAL has a fault that stops `G50` from clearing a scale that leaves X alone, such as `G51 Z-1`, so still soft-reset after any `G51`. Nothing else in the program changes. Upgrade a version 1, 2 or 3 project with `export --post grblhal`. See [Scaling on grblHAL](#scaling-on-grblhal). |
 
@@ -308,7 +308,7 @@ pause and tool change, and the first move after them writes its `G0` or
 tool-change modes measure each bit with a tool setter and store the
 difference as a tool length offset (`G43.1`). grblHAL and GRBL subtract
 that offset when you set Z zero, so it becomes part of your zero. A
-program that cancelled it with `G49` would then move every Z by the
+program that canceled it with `G49` would then move every Z by the
 offset, down into the stock if it was positive. So grblHAL and GRBL
 programs never write `G49`, and `export` prints the note above: if your
 sender sets an offset, let it do so before you set Z zero, not after. If
@@ -395,7 +395,7 @@ total for all of them:
 
 ```text
 coaster-2-T2.nc (72 lines):
-  Extents (machine coordinates, mm, tool centre): X 8.412..102.418, Y 8.412..101.587, Z -12.000..5.000
+  Extents (machine coordinates, mm, tool center): X 8.412..102.418, Y 8.412..101.587, Z -12.000..5.000
     The cutter's edge reaches X 6.824..104.006, Y 6.824..103.175; keep clamps outside that.
   Estimated time: 56 s (cutting 53 s, dwells 3 s); 21 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 1 min 43 s (cutting 1 min 37 s, dwells 6 s); 42 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -481,7 +481,7 @@ its X and Y are the mirror image, about the flip line, of where the
 shapes are drawn, measured from the same work zero: the same point of
 the table. So X and Y zero are set once, with the first top-side
 program, and must not be touched again; with zero at the stock's
-centre the flip leaves it where it was, and with zero at a corner the
+center the flip leaves it where it was, and with zero at a corner the
 stock must go back in exactly the same place. Z zero is set again with
 the bottom side's first tool. `export` lists the programs in the order
 to run them and says where the stock is turned:
@@ -702,7 +702,7 @@ line, so the `(MSG, …)` reaches you in gSender's own notice, not from
 grblHAL. Its *passthrough* switch also sends the `M6` to grblHAL; with
 both on, each tool change stops twice.
 
-This behaviour was read from each sender's source code on 2026-10-19, for
+This behavior was read from each sender's source code on 2026-10-19, for
 interoperability only:
 
 - gSender (`Sienci-Labs/gsender`):
@@ -840,7 +840,7 @@ above your clearance height on every job, so the lift only ever goes up:
 the program writes it at the clearance height, and a machine Z lower than
 that would move the bit down, straight down at the spot it is over.
 `check` also refuses a machine Z so close to 0 that the program would
-write it as 0 (under 0.0005 mm in a millimetre program, 0.00127 mm in an
+write it as 0 (under 0.0005 mm in a millimeter program, 0.00127 mm in an
 inch one).
 
 On LinuxCNC, machine Z after homing is your configuration's `[JOINT_n]
@@ -923,7 +923,7 @@ canned cycle, and no `M6`. The sources, line by line, are in
 `G40` and `G80` cancel cutter compensation and canned cycles, in case an
 earlier program left one on. The header does not touch the tool length
 offset (no `G43` or `G49`). If one is active when you set Z zero, for
-example after a tool-setter routine, the zero includes it, and cancelling
+example after a tool-setter routine, the zero includes it, and canceling
 it would move every Z by its length, possibly into the spoilboard. So the
 program leaves it as you set it. If your setup applies an offset, set it
 before you set Z zero, and do not change it until the program ends. Version
@@ -948,7 +948,7 @@ writes them. grblHAL has `G51` scaling and no rotation, so its header
 [Scaling on grblHAL](#scaling-on-grblhal).
 
 `G91.1` makes arc
-centres (`I`, `J`) relative to the arc's start, which is how DreamCarve
+centers (`I`, `J`) relative to the arc's start, which is how DreamCarve
 writes them. On Mach3 this is a setting you can change, so the header sets
 it.
 
@@ -999,9 +999,9 @@ Export each tool run as its own program, the default.
 ## Units
 
 `display_units` in the project chooses the program's units: `"mm"` writes
-`G21` and millimetres, `"inch"` writes `G20` and inches (feeds in inches per
+`G21` and millimeters, `"inch"` writes `G20` and inches (feeds in inches per
 minute). Choose it with `init --units inch`, or change it in the file. The
-project's own values stay in millimetres.
+project's own values stay in millimeters.
 
 UCCNC has no units words. Its programs carry none, and run in the units
 of the UCCNC profile, so `export` warns `units_set_by_controller` with the

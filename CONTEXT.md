@@ -103,7 +103,7 @@ _PureCutCNC_: FeatureFolder, a `grouped` folder
 
 **Snap**:
 A drawing or editing point taken from nearby geometry or the grid instead of
-the pointer: Endpoint, Midpoint, Centre, Intersection, On outline,
+the pointer: Endpoint, Midpoint, Center, Intersection, On outline,
 Perpendicular, Grid. An app preference, not project data.
 _Avoid_: Object snap, osnap, magnet
 _PureCutCNC_: SnapMode

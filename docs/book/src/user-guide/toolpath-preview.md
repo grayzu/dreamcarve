@@ -3,7 +3,7 @@
 The **Viewport** is the picture of what the machine will do. It shows the
 stock from above, X to the right and Y away from you, with the shapes,
 the pictures, the tabs, and the **toolpath** of every operation: the path
-the centre of the bit follows.
+the center of the bit follows.
 
 There is nothing to press to see a toolpath. The app works each one out
 again a moment after any change that affects it. While it does, the old
@@ -20,18 +20,18 @@ line's `export --preview` draws the same moves as an SVG file.
 
 ## Reading the picture
 
-![The plaque's five toolpaths, each in its operation's colour: the pocket's raster lines, the square recess's rings, the engraved border and squiggle, the four bored holes and the cut-out with white tab marks; thin dashed grey lines join them](../quick-start/figures/app/17-plaque-operations.png)
+![The plaque's five toolpaths, each in its operation's color: the pocket's raster lines, the square recess's rings, the engraved border and squiggle, the four bored holes and the cut-out with white tab marks; thin dashed gray lines join them](../quick-start/figures/app/17-plaque-operations.png)
 
 | Drawn as | Is |
 | --- | --- |
-| A solid line in the operation's colour | A cut: the centre of the bit, moving at the feed rate |
-| A thin dashed grey line | A **rapid**: a fast move above the stock, not cutting |
+| A solid line in the operation's color | A cut: the center of the bit, moving at the feed rate |
+| A thin dashed gray line | A **rapid**: a fast move above the stock, not cutting |
 | A circle as wide as the bit, with a tick | A **start point**: where a cut begins, and which way it sets off |
 | A heavy white mark across a cut | A **tab**: the last passes rise here and leave material |
 | A circle as wide as the bit, alone | A drilled hole |
 
 A Profile's line is half a bit outside (or inside) the shape it cuts,
-because the line is the bit's centre and the bit's edge is on the shape.
+because the line is the bit's center and the bit's edge is on the shape.
 
 A Photo V-Carve draws one start point for each groove. When the project
 has an Inlay, the **male board** is drawn to the right of the stock, with
@@ -40,7 +40,7 @@ Clicking a shape on the male board selects the Inlay.
 
 Clicking any cut selects its operation and opens it in the Inspector.
 While an operation is selected, the shapes it cuts are outlined in its
-colour and the others fade.
+color and the others fade.
 
 ## Moving round
 
@@ -63,57 +63,57 @@ a guide.
 At the bottom left, the read-out gives the pointer's position in the
 program's coordinates, measured from the origin: `X 64.2  Y 51.8`.
 
-## Colours: by operation, or by depth
+## Colors: by operation, or by depth
 
 The control at the Viewport's top right, which appears once the project
-has a toolpath, chooses how the cuts are coloured.
+has a toolpath, chooses how the cuts are colored.
 
-**By operation**, the default, gives each operation one colour: the
-colour of its row's glyph in the Operations list
+**By operation**, the default, gives each operation one color: the
+color of its row's glyph in the Operations list
 ([Operations in the app](operations.md#the-list)). Everything the
-operation cuts is that colour, with every tool it uses and on both
+operation cuts is that color, with every tool it uses and on both
 boards of an Inlay, and so is its entry in the **Layers** key. The
 clearing passes of a V-Carve or an Inlay are drawn lighter than the
-V-bit's lines, so the two can be told apart. The colour is the row's
+V-bit's lines, so the two can be told apart. The color is the row's
 place in the list, so it changes only when you drag the row: unticking
 an operation, or one that cannot be worked out, changes no other
-operation's colour. There are eight colours; the ninth operation takes
+operation's color. There are eight colors; the ninth operation takes
 the first again.
 
-The command line's `export --preview` uses the same eight colours but
+The command line's `export --preview` uses the same eight colors but
 gives one to each tool run it draws, so in its picture a clearing pass or
-an Inlay's male board has a colour of its own, and an operation after one
-of those, or after one that is turned off, is not the colour it has in
+an Inlay's male board has a color of its own, and an operation after one
+of those, or after one that is turned off, is not the color it has in
 the app.
 
-**By depth** colours every cut by how deep it is, from pale at the top of
+**By depth** colors every cut by how deep it is, from pale at the top of
 the stock to dark at the deepest cut in the project:
 
-![The coaster coloured by depth: the cut shades from pale to dark blue, and a legend at the right runs from +5 safe Z through 0 stock top to −12 Profile 1](../quick-start/figures/app/12-by-depth.png)
+![The coaster colored by depth: the cut shades from pale to dark blue, and a legend at the right runs from +5 safe Z through 0 stock top to −12 Profile 1](../quick-start/figures/app/12-by-depth.png)
 
 The **legend** is one scale of Z, in the program's coordinates:
 
-- at the top, in grey, the heights the bit travels at without cutting:
+- at the top, in gray, the heights the bit travels at without cutting:
   the clearance height, when the project sets one, and each operation's
   safe Z;
 - `0 stock top`, or the stock's thickness when Z zero is its bottom;
 - below it, the ramp of cutting depths, with a tick and a name at each
   operation's deepest cut.
 
-Rapids stay grey and dashed in this mode. Use it to check that an
+Rapids stay gray and dashed in this mode. Use it to check that an
 operation is as deep as you meant before you cut, and that no safe Z is
 lower than your clamps.
 
 ## Layers: what is drawn
 
-**Layers**, beside the colour control, opens a list of what the Viewport
+**Layers**, beside the color control, opens a list of what the Viewport
 draws of the toolpaths. **View ▸ Toolpaths…** opens it too, and Escape or
 a click elsewhere closes it.
 
 ![The Layers popover: the key, then ticks for Cuts, Rapids, Plunges, Direction arrows, Start points, Tab marks, Only the selected operation and Program extents, and Show all and Hide all](../quick-start/figures/app/11-layers.png)
 
-At the top is the **key**: each operation's colour and name, or, by
-depth, a line saying how the colours read.
+At the top is the **key**: each operation's color and name, or, by
+depth, a line saying how the colors read.
 
 | Tick | Draws |
 | --- | --- |
@@ -139,7 +139,7 @@ it. The app remembers it between sessions.
 
 Tick **Program extents** to draw where the program takes the bit:
 
-- the inner box is the reach of the bit's centre;
+- the inner box is the reach of the bit's center;
 - the dashed box round it is the reach of the bit's edge, widened by the
   largest bit's radius.
 

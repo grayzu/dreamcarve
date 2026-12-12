@@ -240,18 +240,18 @@ of the pocket's, the plug seats higher or lower by that error times
 | 30° | 3.7 |
 | 15° | 7.6 |
 
-**Export narrow-bit inlays in millimetres.** A program has a limit at
+**Export narrow-bit inlays in millimeters.** A program has a limit at
 very sharp corners, set by its decimal places, and DreamCarve accepts it
 rather than working round it. A program writes each point to its decimal
 places, so the bit can only start its cut into a corner at a point the
-program can write exactly. A millimetre program writes to 0.001 mm and
+program can write exactly. A millimeter program writes to 0.001 mm and
 an inch program to 0.0001 in (0.00254 mm). In a corner a few degrees
 wide, the nearest such point can be some way from the tip, and the plug
 keeps the wood the bit cannot reach. How sharp a corner must be before
 that can hold the plug more than 0.05 mm up depends on the bit and the
 places:
 
-| Bit | Millimetres, 3 places | Millimetres, 4 places | Inches, 4 places |
+| Bit | Millimeters, 3 places | Millimeters, 4 places | Inches, 4 places |
 | --- | --- | --- | --- |
 | 15° | 11° | 1.2° | 25° |
 | 30° | 5.7° | 0.6° | 14° |
@@ -265,8 +265,8 @@ the points the program can write.
   0.16 mm proud with the 15° bit and 0.08 mm with the 30° at a 5°
   corner, and more at a point sharper still. Where two overlapping
   letters left a counter ending in a hairline spike, a 30° bit's plug
-  stood 0.37 mm proud in inches and seated in millimetres.
-- **In millimetres** a 15° bit's plug stood 0.068 mm proud past the tip
+  stood 0.37 mm proud in inches and seated in millimeters.
+- **In millimeters** a 15° bit's plug stood 0.068 mm proud past the tip
   of a 4.5° notch
   ([#559](https://github.com/grayzu/dreamcarve/issues/559)), and seated
   at 0.033 mm with four places.
@@ -292,7 +292,7 @@ and so do the other tight features where a narrow bit's plug used to
 meet the pocket first: a line that ends inside the design, a curve that
 narrows, two parts that nearly touch
 ([#506](https://github.com/grayzu/dreamcarve/issues/506)). In
-millimetres the 30° bit's plugs seat within 0.05 mm. So do the 15°
+millimeters the 30° bit's plugs seat within 0.05 mm. So do the 15°
 bit's, as long as the glue gap stands above the floor's ridges, as
 [Clearing passes](#clearing-passes) says: where the V-bit clears a wide
 floor itself, in rings, it leaves ridges `step_over_fraction` × the
@@ -344,7 +344,7 @@ The male board is a second setup on the machine with the stock's
 front-left corner as its own: the design is mirrored in place on it, as
 if the stock were the male board. The project's origin preset applies
 to it as to the stock: with `bottom_left` work zero is the male board's
-front-left corner, with `centre` its centre, and Z is at its top or its
+front-left corner, with `center` its center, and Z is at its top or its
 bottom as the preset says. Safe Z, the clearance height and the safety
 checks are the male board's too.
 
@@ -468,7 +468,7 @@ in the pocket fills. The design stands as the plug.
 
 ```text
 Inlay op1 `DC` (female board): deepest cut 4.000 mm below the stock top, a flat floor at depth_mm 4.000 mm; V-bit floor ridges 0.400 mm where no clearing pass reaches.
-Inlay op1 `DC` (male board): deepest cut 5.000 mm below the male board's top, the plug's start plane 3.000 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.200 mm where no clearing pass reaches; clearing pass `t2` cuts the band's outer edge upright, its inward curves rounded to 10.000 mm; the cut-out frees the plug along the floor's outer edge, its centre 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
+Inlay op1 `DC` (male board): deepest cut 5.000 mm below the male board's top, the plug's start plane 3.000 mm below the male board's top and the surround's flat floor plug_depth_mm 2.000 mm below that; V-bit floor ridges 0.200 mm where no clearing pass reaches; clearing pass `t2` cuts the band's outer edge upright, its inward curves rounded to 10.000 mm; the cut-out frees the plug along the floor's outer edge, its center 1.587 mm inside the band's edge and at least 6.412 mm out from the design, through the board to 0.200 mm below it.
 ```
 
 ### The band's outer edge
@@ -540,7 +540,7 @@ edge the edge pass's end mill must fit between the foot and the edge;
 and a cut-out needs its floor as in [Room](#cutting-the-plug-free). If
 the design is nearer than that, `check` refuses the male, names the
 edge and the room it needs, and says how far to move the design or how
-big a board would fit it centred. With the quick start's bits (the 60°,
+big a board would fit it centered. With the quick start's bits (the 60°,
 6.35 mm V-bit, `plug_depth_mm` 2, the 3.175 mm end mill) that is 4.33
 mm; a design closer than about 4 mm to the edge needs a smaller V-bit.
 
@@ -604,12 +604,12 @@ nothing the carve left standing:
 
 - **With an open edge** the floor runs out to the band's edge itself,
   which the edge pass cut upright, and the cut-out's cutter runs along
-  that wall: its centre is its radius inside the band's edge, 1.588 mm
+  that wall: its center is its radius inside the band's edge, 1.588 mm
   for the quick start's 3.175 mm end mill, at least `margin_mm` less the
   radius out from the mirrored design (6.412 mm there).
 - **With a V-walled edge** the floor stops at the wall's foot,
   `plug_depth_mm × tan(α/2)` inside the band's edge, and the cutter runs
-  along that: its centre is `plug_depth_mm × tan(α/2)` plus its radius
+  along that: its center is `plug_depth_mm × tan(α/2)` plus its radius
   inside the edge. It never reaches the slope, which would leave a sharp
   edge, the full height of the board, standing round the freed piece,
   and it would land on the female's surface.
@@ -626,7 +626,7 @@ round: it stays in the plug.
 Where the band is clipped to the board's edge (see **At the board's
 edge** above), the board's own edge frees the plug, so the cut-out stops
 there: it runs from the board's edge round the plug to the board's edge,
-its centre its radius inside the edge at each end, so its cut reaches
+its center its radius inside the edge at each end, so its cut reaches
 the edge and the bit never leaves the board. Its tabs go only on those
 stretches. With a V-walled edge the band stops short of the board's edge
 and the cut-out goes all the way round, as above.
@@ -689,7 +689,7 @@ instead: you draw a closed shape round the design in your drawing program,
 the way Corbin's add-in and VCarve ask for a boundary vector, and the male
 is cut inside it. Use it for a band that is not an even margin all round:
 an oval round a word, a rectangle round a motif, a contour that follows the
-design three or four millimetres out.
+design three or four millimeters out.
 
 The idea follows the public documentation of those two products; nothing
 was learned from their output or their files.
@@ -730,7 +730,7 @@ dreamcarve export dc.dcv
 The male's line in the report now says where its band comes from:
 
 ```text
-Inlay op1 `DC` (male board): deepest cut 5.000 mm below the male board's top, …; band: drawn boundary i3, narrowest band 8.319 mm (open edge, edge pass t2); clearing pass `t2` cuts the band's outer edge upright, its inward curves rounded to 1.587 mm; the cut-out frees the plug along the floor's outer edge, its centre 1.587 mm inside the band's edge and at least 6.731 mm out from the design, through the board to 0.200 mm below it.
+Inlay op1 `DC` (male board): deepest cut 5.000 mm below the male board's top, …; band: drawn boundary i3, narrowest band 8.319 mm (open edge, edge pass t2); clearing pass `t2` cuts the band's outer edge upright, its inward curves rounded to 1.587 mm; the cut-out frees the plug along the floor's outer edge, its center 1.587 mm inside the band's edge and at least 6.731 mm out from the design, through the board to 0.200 mm below it.
 ```
 
 `--preview` draws each boundary shape on the male board, mirrored with the
@@ -788,7 +788,7 @@ The boundary is mirrored with it, about the same vertical line, the middle
 of the targets' bounding box. You draw the boundary round the design as
 you see it, and the band always lies round the plug the way you drew it.
 The room to the boundary on each side swaps sides with the design: a
-boundary drawn 3 mm right of the lettering's centre leaves 5.3 mm on the
+boundary drawn 3 mm right of the lettering's center leaves 5.3 mm on the
 lettering's left and 11.3 mm on its right as drawn, and the male's
 mirrored lettering stands with 11.3 mm on the left and 5.3 mm on the
 right. `check` and `export` say so with the same `inlay_male_mirrored`
@@ -797,7 +797,7 @@ note as ever. The female never reads `boundary`.
 ### The cut-out runs inside it
 
 The cut-out follows the boundary as it follows a computed band's edge, on
-the inside: with an open edge its cutter's centre is one radius inside the
+the inside: with an open edge its cutter's center is one radius inside the
 boundary, so its wall runs along the end mill's upright wall and it cuts
 nothing the carve left. So the freed plug is **smaller than the boundary
 by the cut-out tool's diameter**: 3.175 mm all round for the 1/8 in end
@@ -918,7 +918,7 @@ shrunk by the wall's slope, and a sharp point shrinks back along its
 length much more than a straight side moves in. In the quick start's
 "DC", the serifs' tips and the C's pointed terminals end, 3 mm down,
 well short of where they are drawn. The plug's points are the same shape
-turned over, so the two still meet; but the last few millimetres of each
+turned over, so the two still meet; but the last few millimeters of each
 point are only a shallow V. That is expected: the points are sharp at the surface, where
 they show, and they are the part to treat gently when you saw and plane.
 Parts of a design narrower than the bit can reach into come out as fine
@@ -1122,10 +1122,10 @@ surface turned over, so the seated plug follows the pocket's floor. The
 male's carve is then measured from that face, and the cut-out frees the
 plug as for a flat inlay.
 
-The male is centred on its board. Leave the board's width and height
+The male is centered on its board. Leave the board's width and height
 unset and DreamCarve works them out: the area's box grown by the
 cut-out tool's diameter (or the finish cutter's) and 5 mm a side,
-rounded up to the millimetre; a set size smaller than that is refused
+rounded up to the millimeter; a set size smaller than that is refused
 (`needs a male board at least … × … mm`, with the board's). **Raise** (`raise_mm`,
 default 6 mm) is the board left under the male's deepest floor. The
 board must be at least `raise_mm + (depth_mm − glue_gap_mm) +
@@ -1223,7 +1223,7 @@ The band, its rounding and which pass cuts its edge are worked out again
 from the project. A clearing pass is held as a Pocket of its floor. A
 male's cut-out is held to the band's flat floor ring and to its own path
 along the ring's outer edge, both worked out again from the project: the
-end mill's centre stays on that path, its whole cutter stays clear of
+end mill's center stays on that path, its whole cutter stays clear of
 both the ring's edges at every depth, it goes no deeper than its own
 `through_cut_allowance_mm` below the male board, and it never plunges
 into one of its tabs.
@@ -1250,7 +1250,7 @@ These stop `check` and `export`.
 | `v_bit_cone_exceeded` | "operation … engages tool … … mm deep …"; for the male "… from the stock top (its start plane, depth_mm − glue_gap_mm below the stock top, plus its plug_depth_mm; the plug above the start plane is never cleared)", the stock top being the male board's | See [Choosing the bit](#choosing-the-bit). The female's is at `depth_mm`, the male's at `plug_depth_mm`; with both boards cut, both can be reported. |
 | `inlay_cut_out_no_room` | "… cuts its plug out with tool …, … mm across, along the outer edge of the band's flat floor; with margin_mm … mm that floor is narrower than the tool … Raise margin_mm to at least … mm …, or use a narrower end mill" | Raise `margin_mm`, or use a narrower end mill. |
 | `cutter_not_flat` | "… cuts its plug's cut-out with tool …, a V-bit; …" at `cut_out.tool` | Give the cut-out a flat end mill. |
-| (none) | "operation …'s male design is … mm from the stock's … edge, which clips its band, but the band needs … mm there …; move the design at least … mm away from that edge, or make the stock at least … mm wide (or long) with the design centred", the stock being the male board | Move the design, or use a bigger male board, by at least what it says; or a smaller V-bit or end mill. See **At the board's edge** above. |
+| (none) | "operation …'s male design is … mm from the stock's … edge, which clips its band, but the band needs … mm there …; move the design at least … mm away from that edge, or make the stock at least … mm wide (or long) with the design centered", the stock being the male board | Move the design, or use a bigger male board, by at least what it says; or a smaller V-bit or end mill. See **At the board's edge** above. |
 
 The clearing errors (`clearing_needs_end_mill`, `clearing_dangling_tool`)
 are as a [V-Carve's](v-carve.md#errors). An Inlay has no start depth, so
@@ -1293,5 +1293,5 @@ neither the operation nor its V-bit sets `step_over_fraction`.
   a step-down at a time.
 - A V-bit is an ideal point; a real tip has a small flat. The fit
   procedure absorbs it, as it absorbs a bit whose angle is a little off.
-  A tapered ball nose's ball is modelled; a coupon absorbs the
-  difference between its catalogue numbers and its real cut.
+  A tapered ball nose's ball is modeled; a coupon absorbs the
+  difference between its catalog numbers and its real cut.

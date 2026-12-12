@@ -173,9 +173,9 @@ pub enum SidesCountArg {
 /// `--flip` values: how the stock is turned over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum FlipArg {
-    /// About its centre line that runs front to back.
+    /// About its center line that runs front to back.
     LeftToRight,
-    /// About its centre line that runs left to right.
+    /// About its center line that runs left to right.
     FrontToBack,
 }
 
@@ -523,8 +523,8 @@ pub struct ModelAddArgs {
 #[derive(Debug, Clone, Default, clap::Args)]
 pub struct ContourOptions {
     /// SVG only: how filled shapes are told apart into height regions
-    /// [default: file for several files; else colour when there are
-    /// several fill colours, else layer when there are several top-level
+    /// [default: file for several files; else color when there are
+    /// several fill colors, else layer when there are several top-level
     /// groups, else path].
     #[arg(long, value_enum)]
     pub group: Option<GroupArg>,
@@ -552,7 +552,8 @@ pub struct ContourOptions {
 /// `--group` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum GroupArg {
-    /// One region a fill colour.
+    /// One region a fill color.
+    #[value(name = "color", alias = "colour")]
     Colour,
     /// One region a top-level group (an Inkscape layer).
     Layer,
@@ -619,7 +620,7 @@ pub struct ModelSetArgs {
     pub top: Option<f64>,
     /// In a two-sided project: move the model up or down, keeping its
     /// height, so that as much stock is left above it as below it.
-    #[arg(long, conflicts_with = "top")]
+    #[arg(long = "center", alias = "centre", conflicts_with = "top")]
     pub centre: bool,
     /// Mesh only: what the stored numbers are: mm, cm, m, inch or ft.
     #[arg(long, value_enum)]
@@ -978,7 +979,7 @@ pub struct SimulateArgs {
     /// its longer side [default: standard].
     #[arg(long, value_name = "QUALITY", conflicts_with = "cell")]
     pub quality: Option<QualityArg>,
-    /// The cell size in millimetres, instead of a quality: at least 0.02.
+    /// The cell size in millimeters, instead of a quality: at least 0.02.
     #[arg(long, value_name = "MM")]
     pub cell: Option<f64>,
     /// The board to simulate: `female`, the stock, or `male`, the Inlays'
@@ -990,13 +991,13 @@ pub struct SimulateArgs {
     #[arg(long, value_name = "OPERATION")]
     pub until: Option<String>,
     /// How far above what the shapes ask for the stock must stand to be
-    /// listed as uncut material, in millimetres, from 0.05 to 5
+    /// listed as uncut material, in millimeters, from 0.05 to 5
     /// [default: 0.3].
     #[arg(long, value_name = "MM")]
     pub uncut_over: Option<f64>,
     /// How far below what must stay (a model, a shape a surface
     /// operation keeps out of) the stock must be cut to be listed as a
-    /// gouge, in millimetres, from 0.02 to 2 [default: 0.1].
+    /// gouge, in millimeters, from 0.02 to 2 [default: 0.1].
     #[arg(long, value_name = "MM")]
     pub gouge_over: Option<f64>,
 }
@@ -1063,11 +1064,11 @@ impl From<SideArg> for dc_project::Face {
 /// metres or feet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum UnitsArg {
-    /// Millimetres.
+    /// Millimeters.
     Mm,
-    /// Centimetres: a mesh (.stl, .obj) only.
+    /// Centimeters: a mesh (.stl, .obj) only.
     Cm,
-    /// Metres: a mesh (.stl, .obj) only.
+    /// Meters: a mesh (.stl, .obj) only.
     M,
     /// Inches.
     Inch,

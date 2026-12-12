@@ -4,7 +4,7 @@ When you draw, move or reshape something, the pointer **snaps**: a point
 near something worth hitting lands exactly on it. A marker shows what it
 snapped to, with the kind's name beside it.
 
-![The Line tool about to take its first point: the pointer near a screw hole, a marker on the hole's centre with "Centre" beside it, and X 18, Y 18 in the tool bar](figures/app/draw-snap.png)
+![The Line tool about to take its first point: the pointer near a screw hole, a marker on the hole's center with "Center" beside it, and X 18, Y 18 in the tool bar](figures/app/draw-snap.png)
 
 ## What a point snaps to
 
@@ -14,20 +14,20 @@ A point snaps when a candidate is within 14 pixels of the pointer.
 | --- | --- | --- |
 | **Endpoint** | Every corner of every visible shape, the stock's corners, the origin | On |
 | **Midpoint** | The middle of every line and arc | On |
-| **Centre** | The centre of every arc and circle, and of every shape that keeps its sizes | On |
+| **Center** | The center of every arc and circle, and of every shape that keeps its sizes | On |
 | **Intersection** | Where two outlines cross, or one crosses itself | On |
 | **On outline** | The nearest point of an outline | On |
 | **Perpendicular** | The foot of the perpendicular from the last point to an outline | Off |
 | **Grid** | The nearest point of the grid | On |
 | **Horizontal or vertical** | A point level with the last point, or straight above or below it | On |
 
-When several are in reach, an endpoint, midpoint, centre or intersection
+When several are in reach, an endpoint, midpoint, center or intersection
 wins, then a perpendicular, then horizontal or vertical, then a point on
 an outline, then the grid.
 With nothing in reach the point is where the pointer is: a click is
 never thrown away.
 
-Shapes snap as they are drawn, so a slot's end centres, a rounded
+Shapes snap as they are drawn, so a slot's end centers, a rounded
 corner's arc and the corners of a letter are all offered. A hidden shape
 is not. A locked shape and
 [construction geometry](groups-and-construction.md) are. A picture does
@@ -56,7 +56,7 @@ runs from that point.
 
 - Where that line crosses an outline near the pointer, the point is on
   both: a level line that ends exactly on another shape.
-- An endpoint, midpoint, centre or intersection in reach still wins.
+- An endpoint, midpoint, center or intersection in reach still wins.
 - With the grid snapping, the point is also on a grid line along the
   way. It reaches no further than half a grid step, so the next grid
   line up can still be had; a slightly sloping line is drawn by moving

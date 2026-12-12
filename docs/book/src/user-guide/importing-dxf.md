@@ -29,7 +29,7 @@ space layout is left out.
 | Entity | Becomes |
 | --- | --- |
 | `LINE` | An open shape of one segment. |
-| `ARC`, `CIRCLE` | Arcs. They stay arcs in the project, with the centre and radius the file states, and are written as `G2`/`G3` where the post-processor allows. An arc of more than a half turn, in an `ARC` or a polyline's bulge, is stored as its two halves, one more vertex, so every part of DreamCarve measures it exactly (#694). |
+| `ARC`, `CIRCLE` | Arcs. They stay arcs in the project, with the center and radius the file states, and are written as `G2`/`G3` where the post-processor allows. An arc of more than a half turn, in an `ARC` or a polyline's bulge, is stored as its two halves, one more vertex, so every part of DreamCarve measures it exactly (#694). |
 | `LWPOLYLINE`, `POLYLINE` | A shape with the polyline's vertices and bulges (arc segments). The polyline's closed flag closes the shape. Polygon and polyface meshes are skipped. A polyline smoothed with "spline fit" imports as the smoothed curve, not the frame it was fitted to; one smoothed with "curve fit" keeps its fitted arcs. |
 | `SPLINE` | Arcs that meet smoothly, each within the project's tolerance (0.01 mm) of the curve; a sharp corner in the spline stays a corner. Rational splines are read; a spline given only by fit points is read as straight lines through them. |
 | `ELLIPSE` | Arcs that meet smoothly, each within the tolerance of the ellipse or elliptical arc, as an ellipse drawn in DreamCarve is. |
@@ -125,8 +125,8 @@ from the stock's bottom-left corner, as for an SVG.
 ## Units
 
 A DXF carries its units in the `$INSUNITS` header variable, and most CAD
-programs write it. DreamCarve scales from inches, feet, miles, millimetres,
-centimetres and metres to the project's millimetres. When the file does
+programs write it. DreamCarve scales from inches, feet, miles, millimeters,
+centimeters and meters to the project's millimeters. When the file does
 not say (the variable is missing or `0`, "unitless"), `init` stops:
 
 ```text
@@ -141,7 +141,7 @@ written in, as it does for an SVG.
 Without `--units`, the project takes the drawing's own units: a DXF made in
 inches (or feet) is a project in inches, whose thickness and depths you
 type in inches and whose programs are written in inches; one in
-millimetres, centimetres or metres is a project in millimetres. The app's
+millimeters, centimeters or meters is a project in millimeters. The app's
 **New from drawing…** does the same, and its Units choice sets them as
 `--units` does. Change the units afterwards on the Stock step, or with
 `display_units` in the project file.
@@ -186,7 +186,7 @@ dreamcarve init part.dxf --join-tolerance 0.5
 
 The joined piece is moved by the gap, so a large tolerance can move a line
 end by up to that distance. Keep it small; fix the drawing when it needs
-more than a few tenths of a millimetre.
+more than a few tenths of a millimeter.
 
 Two identical shapes on one layer, which some programs write when a shape
 is copied over itself, import once.
@@ -194,7 +194,7 @@ is copied over itself, import once.
 ## Limits
 
 A drawing is refused when any shape reaches more than 6000 mm (6 m) from
-the origin after conversion to millimetres, when a coordinate is not a
+the origin after conversion to millimeters, when a coordinate is not a
 number, or when a block is inserted into itself without end (the first 12
 levels are read and a warning names the block). An insert of a block the
 file does not define is skipped with a warning. Inserts and arrays may
@@ -245,7 +245,7 @@ or without them:
 - outlines of different paths that cross (`shapes_overlap`);
 - a filled path wholly inside another, a hole drawn as a separate path
   (`svg_hole_as_separate_path`);
-- a stroke with no fill that does not close, imported as a bare centre
+- a stroke with no fill that does not close, imported as a bare center
   line (`svg_stroke_only_path`);
 - objects that are not drawn: a hidden layer's, which are left out, and
   those hidden another way, which would be cut anyway

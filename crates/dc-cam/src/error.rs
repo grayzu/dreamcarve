@@ -1394,7 +1394,7 @@ pub enum CamError {
     /// and the cut-out's floor ring ([`dc_project::MaleBand::board_room_mm`]).
     /// The design's own cut is never clipped.
     #[error(
-        "operation `{op}`'s male design is {distance_mm:.3} mm from the stock's {edge} edge, which clips its band, but the band needs {needed:.3} mm there (the V-bit along the plug's foot with its whole radius on the board, and the end mills' floor ring); move the design at least {shift:.3} mm away from that edge, or make the stock at least {stock:.3} mm {across} with the design centred",
+        "operation `{op}`'s male design is {distance_mm:.3} mm from the stock's {edge} edge, which clips its band, but the band needs {needed:.3} mm there (the V-bit along the plug's foot with its whole radius on the board, and the end mills' floor ring); move the design at least {shift:.3} mm away from that edge, or make the stock at least {stock:.3} mm {across} with the design centered",
         needed = up_mm(*needed_mm),
         shift = up_mm(needed_mm - distance_mm),
         stock = up_mm(*stock_mm),

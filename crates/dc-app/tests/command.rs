@@ -932,7 +932,7 @@ fn labels_name_the_thing() {
     assert_eq!(label(dc_app::tools::new_tool(&before)), "New tool “tool4”");
     assert_eq!(
         label(Command::CentreOnStock(vec![instance("i4")])),
-        "Centre “square” on stock"
+        "Center “square” on stock"
     );
     assert_eq!(
         label(Command::FitStockToShapes { margin_mm: 10.0 }),

@@ -72,7 +72,7 @@ Notes:
 - The order you select in matters to **Subtract**: the first shape is
   the one that is kept.
 - Curved edges stay curved. Where the result follows an arc of a shape
-  it was made from, it has that arc, on the same centre and radius, so
+  it was made from, it has that arc, on the same center and radius, so
   two welded circles are four nodes and four arcs, easy to edit in
   **Edit nodes**. A node is added only where the shapes cross; the
   circles' own nodes that are left are kept. An ellipse is made of arcs
@@ -192,7 +192,7 @@ Notes:
   its sizes, use its own **Corners** in Properties instead.
 - A corner between straight lines, between a line and an arc, or
   between two arcs can be cut: the corners where two welded circles
-  cross, for example. An arc that is cut keeps its centre and radius. A
+  cross, for example. An arc that is cut keeps its center and radius. A
   chamfer's **Distance** is measured along each side, round an arc
   rather than straight across.
 - A side runs on to the next corner. Where lines and arcs meet smoothly,
@@ -204,12 +204,12 @@ Notes:
 - A corner on a curve (a smooth curve drawn with the Spline tool, or
   one made curved in **Edit nodes**) cannot be cut yet, nor can a
   corner whose sides are too short for the size. Point at one and its
-  square is grey, not highlighted; the tool bar and the status bar say
+  square is gray, not highlighted; the tool bar and the status bar say
   why, for example *A 5 mm fillet is too large for this corner: its
   sides are 4 mm and 4 mm long, and it takes less than 4 mm*. Clicking
   it does not pick it.
 - If you make the size larger after picking, a picked corner it no
-  longer fits stays picked but turns grey, and the tool bar says how
+  longer fits stays picked but turns gray, and the tool bar says how
   many and why where **Done** was. Make the size smaller, or click the
   corner to unpick it.
 - With **All of selected**, corners that cannot be cut are skipped: the

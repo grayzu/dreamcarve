@@ -441,7 +441,7 @@ fn picture_at_width_equals_image_add() {
     assert_eq!(
         noted,
         [format!(
-            "colour.jpg: image_colour_converted: {}",
+            "colour.jpg: image_color_converted: {}",
             ImportWarning::ImageColourConverted
         )]
     );
@@ -815,7 +815,7 @@ fn svg_sheet_lists_the_checks_init_prints() {
     assert_eq!(
         message("svg_stroke_only_path"),
         "1 path(s) have a stroke and no fill; the first is `centreline`, stroked 1.200 mm \
-         wide. Only its centreline is imported, an open path no Inlay or V-Carve can cut; turn \
+         wide. Only its centerline is imported, an open path no Inlay or V-Carve can cut; turn \
          strokes into shapes; `dreamcarve image-prep` would fix this"
     );
     assert_eq!(

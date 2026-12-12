@@ -7,8 +7,8 @@ work on the same project file and write the same G-code, so what this
 guide says about a setting holds in either. **Profile** cuts along closed outlines, to cut a
 part out or a hole through ([Profile](profile.md)); **Pocket** clears the
 material inside a closed outline to a depth ([Pocket](pocket.md));
-**Engrave** follows lines, open or closed, with the bit's centre on the
-line ([Engrave](engrave.md)); **Drill** plunges at the centre of circles,
+**Engrave** follows lines, open or closed, with the bit's center on the
+line ([Engrave](engrave.md)); **Drill** plunges at the center of circles,
 or countersinks them with a V-bit ([Drill](drill.md)); **Bore** cuts circles bigger than the bit to size,
 spiralling down inside them ([Bore](bore.md)). **V-Carve** carves
 lettering and signs with a V-bit or a tapered ball nose ([V-Carve](v-carve.md),
@@ -16,7 +16,7 @@ lettering and signs with a V-bit or a tapered ball nose ([V-Carve](v-carve.md),
 a design into one board and its mirrored plug from another, with either
 bit ([Inlay](inlay.md)), and **Photo V-Carve** carves a picture as V-bit
 grooves whose depth follows its shades ([Photo
-V-Carve](photo-v-carve.md)). For a 3D **model**, a mesh from a modelling
+V-Carve](photo-v-carve.md)). For a 3D **model**, a mesh from a modeling
 program or a picture of heights ([Models](models.md)), **Surface Rough**
 clears the stock above it in levels ([Surface Rough](surface-rough.md))
 and **Surface Finish** follows its surface with the bit's own shape
@@ -78,7 +78,7 @@ kind of operation.
 - **Stock**: the block of material you cut from.
 - **Work zero**: the point on the stock the machine treats as X0 Y0 Z0. You
   set it on the machine; the project says where it is on the stock.
-- **Toolpath**: the path the centre of the bit follows.
+- **Toolpath**: the path the center of the bit follows.
 - **Feed rate**: how fast the bit moves while cutting. **Plunge rate**: how
   fast it moves straight down.
 - **Safe Z**: the height above the stock at which the bit moves between
@@ -87,7 +87,7 @@ kind of operation.
   reads.
 
 Coordinates follow the machine: X to the right, Y away from you, Z up.
-Every length in the project file is in millimetres.
+Every length in the project file is in millimeters.
 
 ## The commands
 
@@ -124,7 +124,7 @@ speed. It then lists each one with its line and column in the file, as
 `init` never overwrites a file: if the project already exists, it stops.
 Remove the old one or choose another name with `-o`.
 
-SVG lengths are converted to millimetres from the units the drawing
+SVG lengths are converted to millimeters from the units the drawing
 declares (`mm`, `cm`, `in`, `pt`, `pc`; plain numbers and `px` are 96 per
 inch). Circles stay circles: a `<circle>`, an `<ellipse>` whose two radii
 are equal, the rounded corners of a `<rect>` with equal `rx` and `ry`, and
@@ -138,7 +138,7 @@ the drawing, the way an ellipse drawn in DreamCarve is: an oval comes in
 as a few dozen arcs, not a hundred or more short lines, with no corner
 where the drawing has none and a corner wherever the drawing has one.
 Coordinates are
-rounded to 6 decimal places of a millimetre (a micrometre), in SVG and DXF
+rounded to 6 decimal places of a millimeter (a micrometer), in SVG and DXF
 alike; arcs keep their exact shape, and a closed shape stays closed. Text, images, clip
 paths and masks are ignored with a warning: convert text to paths before
 you save.
@@ -176,13 +176,13 @@ operation, prints the program's extents and
 fit and set work zero with before you start, then lists every place the
 program stops. The
 extents are in machine coordinates, the numbers your controller shows once
-work zero is set: first where the centre of the bit goes on each axis (Z
+work zero is set: first where the center of the bit goes on each axis (Z
 min is the deepest cut), then where its edge reaches in X and Y. Place
 clamps from them ([Safety](safety.md#before-every-cut)). The coaster, with
 one bit and the default automatic spindle control, does not stop:
 
 ```text
-Extents (machine coordinates, mm, tool centre): X 6.825..103.989, Y 6.825..103.175, Z -12.000..5.000
+Extents (machine coordinates, mm, tool center): X 6.825..103.989, Y 6.825..103.175, Z -12.000..5.000
   The cutter's edge reaches X 3.650..107.164, Y 3.650..106.350; keep clamps outside that.
 Estimated time: 46 s (cutting 43 s, dwells 3 s); 21 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Before you start: fit T1 Set me and set work zero with it.
@@ -220,18 +220,18 @@ program when there is one per tool run.
 
 `--preview part.svg`, on `check` or `export`, draws every enabled
 operation's toolpath over the stock and the shapes, seen from above with Y
-up as drawn, at 1:1 in millimetres: open it in a web browser or a vector
+up as drawn, at 1:1 in millimeters: open it in a web browser or a vector
 editor.
 
 ```sh
 dreamcarve check coaster.dcv --preview coaster-preview.svg
 ```
 
-- The dashed grey rectangle is the stock; the thin black lines are the
+- The dashed gray rectangle is the stock; the thin black lines are the
   shapes.
-- Each operation has its own colour, listed with its id and name in the
+- Each operation has its own color, listed with its id and name in the
   legend at the top left.
-- Cuts are solid lines; rapids, the moves above the stock, are dashed grey.
+- Cuts are solid lines; rapids, the moves above the stock, are dashed gray.
 - A stretch where the bit rises over a tab is drawn again, heavy: one mark
   for each tab on each pass that rises over it. Only a cut that leaves
   tabs has them: a Profile, and an Inlay's cut-out.
@@ -283,7 +283,7 @@ No uncut material: nowhere is the stock more than 0.300 mm above what the shapes
 
 The stock is divided into square **cells**, each holding one height. A
 wall's position is true to within a cell and a depth is true at a cell's
-centre, so a finer quality finds smaller things and takes longer. The
+center, so a finer quality finds smaller things and takes longer. The
 time is that of the moves at their feeds; it leaves out the spindle's
 spin-up and the tool changes that `export`'s estimate counts. A drill and
 an engraving bit are cut as plain flat cylinders, and the report says so:
@@ -297,7 +297,7 @@ skip the checks of the [Safety](safety.md) chapter.
 | --- | --- |
 | `--out <PNG>` | Write the finished stock to this `.png` file as a 16-bit grayscale heightmap, one pixel a cell: white is the board's top and black its bottom. It is written over nothing but a heightmap this command wrote before. A two-sided project gets a picture a side ([below](#a-two-sided-project)). |
 | `--quality <QUALITY>` | `draft`, `standard` (the default) or `fine`: 512, 1024 or 2048 cells along the board's longer side, the cell never under 0.02 mm. |
-| `--cell <MM>` | The cell size in millimetres instead of a quality. A size that would need more than 16.8 million cells is refused, with the smallest that fits. |
+| `--cell <MM>` | The cell size in millimeters instead of a quality. A size that would need more than 16.8 million cells is refused, with the smallest that fits. |
 | `--board <BOARD>` | `female`, the stock (the default), or `male`, an Inlay's male board. |
 | `--side <top\|bottom>` | In a two-sided project: report one side only, and write its picture alone ([below](#a-two-sided-project)). |
 | `--until <OPERATION>` | Stop after the operation of this id: the stock as it is then. The check for uncut material is left out. |
@@ -427,7 +427,7 @@ file is beside or below it.
   region a file, in natural name order. It takes `--top`, `--depth`
   (6 mm, 1/4 in in an inch project, or half the stock's thickness if
   less, unless given), `--invert` (regions go down), `--width`, and
-  `--group colour|layer|path|file`, `--margin <MM>` (the Band margin),
+  `--group color|layer|path|file`, `--margin <MM>` (the Band margin),
   `--rest bottom|top`, `--leave-out n,…` (regions to leave out by their
   place in the stack, 1 the bottom), `--reverse` (the stack turned over)
   and `--below-top d1,d2,…` (custom heights below the stock top, one
@@ -453,8 +453,8 @@ file is beside or below it.
   `--depth <MM>` (the top stays, the bottom moves), `--invert
   true|false`, `--gamma` and `--smoothing` are a heightmap's; `--name` renames it; `--follow on|off` is the
   app's *Update automatically* switch, which the CLI records and never
-  acts on. In a [two-sided](two-sided.md) project `--centre` is the
-  app's *Centre in thickness*: each instance of the model moves up or
+  acts on. In a [two-sided](two-sided.md) project `--center` is the
+  app's *Center in thickness*: each instance of the model moves up or
   down, keeping its height, so that as much stock is left above it as
   below it. It cannot go with `--top`, and is refused, by name, for a
   model taller than the stock and in a project with one side. A contour
@@ -467,7 +467,7 @@ file is beside or below it.
   changed and replaces the models made from it. What you did to a model
   stays: where it is, its top, its turns, units and up axis, and every
   operation that cuts it. It keeps its scale, so a tray made 4 mm deeper
-  in the modelling program is 4 mm deeper on the stock, grown down from
+  in the modeling program is 4 mm deeper on the stock, grown down from
   its top. Each change is printed (`Z 12.000 → 16.000 mm · outline
   changed`). A heightmap keeps its width, depths, curve and smoothing. In
   a file of several bodies each model is matched to its body by its place

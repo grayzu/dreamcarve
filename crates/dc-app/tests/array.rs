@@ -345,7 +345,7 @@ fn the_array_bar_takes_a_circular_centre() {
     app.arm(Tool::Adjust(Adjust::Array));
     app.tool_event(Event::Option(ToolOption::ArrayKind(ArrayKind::Circular)));
     let bar = app.tool_bar().unwrap();
-    assert_eq!(bar.prompt, "Click the centre of the circle, or type it");
+    assert_eq!(bar.prompt, "Click the center of the circle, or type it");
     assert_eq!(
         field_texts(&app),
         [

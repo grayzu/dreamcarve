@@ -35,7 +35,7 @@ Start the app. On the start screen click **New from model…** and
 choose `spoon.stl`. The model sheet shows the spoon turning, and the
 line *Parts of this model are hidden from above and will be cut as
 walls*: the underside of the bowl cannot be seen from above. That is
-what the bottom side is for. Choose **Millimetres** under **Units**,
+what the bottom side is for. Choose **Millimeters** under **Units**,
 then **Create project**.
 
 The project's stock is the spoon's size with a 10 mm margin all round,
@@ -47,21 +47,21 @@ Go to the **Stock** step.
 
 1. Set **Thickness** to your board's, measured: 25 mm here.
 2. Set **Sides** to **Two**. **Turned over** appears, set to **Left
-   to right**: the stock will be turned about its centre line that runs
+   to right**: the stock will be turned about its center line that runs
    front to back, end over end along the spoon's length. Leave it.
-3. Under **Origin**, set **XY zero** to **Centre**. The line under
+3. Under **Origin**, set **XY zero** to **Center**. The line under
    Turned over now reads *Work zero is on the flip line. Put the stock
    back on the same holes; do not touch X and Y zero.* and *Set Z zero
    again after turning.*
 
-![The Stock step at this point: Thickness 25, Sides Two, Turned over Left to right with its diagram, the two lines under it, and on the Viewport the spoon in its stock with the work zero at the centre](figures/app/spoon-01-stock.png)
+![The Stock step at this point: Thickness 25, Sides Two, Turned over Left to right with its diagram, the two lines under it, and on the Viewport the spoon in its stock with the work zero at the center](figures/app/spoon-01-stock.png)
 
 ## 3. Put the spoon in the middle of the stock
 
 On the **Design** step, click the spoon. Its Properties show **Top**,
 how far its highest point is below the stock top, and, in a two-sided
-project, **Centre in thickness** with a line under it that reads back
-the stock left on each face. Click **Centre in thickness**. The spoon,
+project, **Center in thickness** with a line under it that reads back
+the stock left on each face. Click **Center in thickness**. The spoon,
 22 mm tall in 25 mm stock, moves down so that the line reads *1.50 mm
 of stock above the model, 1.50 mm below it*. Each side then has a
 little to finish into.
@@ -97,7 +97,7 @@ title, reads **Top**.
 3. Set the finish's **Past the edge line**, in its **Boundary** group
    under *To the model's edge*, to 2 mm. At 0 the two sides meet
    exactly at the edge line and the ball leaves a fin a few tenths of a
-   millimetre thick there; 2 mm a side overlaps them.
+   millimeter thick there; 2 mm a side overlaps them.
 4. Drag the Drill to the head of the list, so the holes are drilled
    first, while the board is held all round.
 
@@ -178,7 +178,7 @@ and roughs, both with the end mill. Click **Export G-code**, and
 
 1. Screw or clamp a board to the table that the dowels can go into, and
    clamp the stock on it, the clamps outside the top side's extents.
-2. Fit the end mill and set work zero, X, Y and Z, at the centre of the
+2. Fit the end mill and set work zero, X, Y and Z, at the center of the
    stock's top.
 3. Run `spoon-top-1-T1.nc`. When the holes are drilled, pause, or let
    it finish, and drill on down into the board through each hole with a
@@ -218,7 +218,7 @@ note: parts of `spoon` are hidden from above and will be cut as walls
 ```
 
 In `spoon.dcv`, set the stock's thickness to your board's, and put
-work zero at the stock's centre:
+work zero at the stock's center:
 
 <!-- doc-test: edit spoon.dcv -->
 ```json
@@ -227,11 +227,11 @@ work zero at the stock's centre:
 
 <!-- doc-test: edit spoon.dcv -->
 ```json
-"xy": "centre",
+"xy": "center",
 ```
 
 Then make the project two-sided, turned over left to right (the
-default; `--flip front-to-back` turns it the other way), and centre the
+default; `--flip front-to-back` turns it the other way), and center the
 spoon in the thickness:
 
 <!-- doc-test: run -->
@@ -246,7 +246,7 @@ spoon.dcv is cut from two sides, the stock turned over left to right.
 
 <!-- doc-test: run -->
 ```sh
-dreamcarve model set spoon.dcv spoon --centre
+dreamcarve model set spoon.dcv spoon --center
 ```
 
 <!-- doc-test: prints -->

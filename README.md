@@ -24,7 +24,7 @@ modeled on what hobbyists use in commercial tools such as VCarve.
   Surface Rough and Surface Finish (Parallel)
 - **Tool library:** end mills, ball noses, V-bits, tapered ball noses and
   engravers, with feeds and speeds, and import of Fusion tool libraries
-- **Preview:** the toolpaths over the drawing, coloured by operation or by
+- **Preview:** the toolpaths over the drawing, colored by operation or by
   depth, with time estimates
 - **Simulate:** the stock cut in 3D and played through, with uncut
   material and, against a model, gouges

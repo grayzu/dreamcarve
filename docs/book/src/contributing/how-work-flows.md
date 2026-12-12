@@ -11,7 +11,7 @@ see where a piece of work stands.
 2. **Slice issues.** Each slice in the design spec becomes a GitHub issue
    using the Slice template. Its **Tests** section lists test names and the
    assertion each makes, and names the crate they go in. An issue without
-   one is labelled `needs-info`; a complete one is `ready-for-agent` or
+   one is labeled `needs-info`; a complete one is `ready-for-agent` or
    `ready-for-human`.
 3. **Red.** The implementation pull request's first commit adds the listed
    tests. They fail. Tests ported from PureCutCNC count, and keep the
@@ -45,7 +45,7 @@ The app is tested at two levels, and neither needs a person at a screen.
 - **In the window**, with egui's kittest harness, in
   `crates/dreamcarve-app/tests/`: a test finds a control by its
   accessible role and label, clicks or types, and reads the result from
-  the app's state. `kittest.rs` holds the behaviour tests; they run with
+  the app's state. `kittest.rs` holds the behavior tests; they run with
   no GPU.
 
 ## Screenshots in the book

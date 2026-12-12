@@ -75,10 +75,10 @@ Next: edit plaque.dcv and replace each `null` listed above. To cut through whate
 ```
 
 A DXF says which units it was drawn in, in a header value called
-`$INSUNITS`. `plaque.dxf` says millimetres, so `--units mm` changes
+`$INSUNITS`. `plaque.dxf` says millimeters, so `--units mm` changes
 nothing here; it is in the command because many CAD programs leave the
 value out, and then `init` stops and asks for it. With `--units` you say
-what you drew in, and the project is in millimetres either way.
+what you drew in, and the project is in millimeters either way.
 [Importing DXF](../user-guide/importing-dxf.md) has the details.
 
 Each shape is named after its DXF layer, and gets an **instance** id
@@ -348,7 +348,7 @@ matter here:
 | Operation | What it cuts | Settings worth knowing |
 | --- | --- | --- |
 | `op3` Bore "Screw holes" | Cuts the four circles through, 5 mm across, as drawn | The 3.175 mm bit (`t3`) spirals down inside each circle to 12 mm deep, 2 mm a turn (`pitch_mm: null` takes the bit's `step_down_mm`), then goes once round at the bottom so the hole is round and 5 mm. A Drill only plunges, so its hole is always the bit's size; a Bore cuts a hole bigger than the bit to the size you drew. See [Bore operation](../user-guide/bore.md). |
-| `op5` Engrave "Border and squiggle" | Grooves along the border and the squiggle, 1 mm deep | The bit's centre follows the line, open or closed, in one pass. It uses `t3`, the 3.175 mm bit, as the Bore does. See [Engrave operation](../user-guide/engrave.md). |
+| `op5` Engrave "Border and squiggle" | Grooves along the border and the squiggle, 1 mm deep | The bit's center follows the line, open or closed, in one pass. It uses `t3`, the 3.175 mm bit, as the Bore does. See [Engrave operation](../user-guide/engrave.md). |
 | `op1` Pocket "Panel" | Clears the panel 4 mm deep, round the circle | `targets` names the panel and the circle: a shape inside a Pocket's shape is an island and is left standing. `raster` at 0° clears in straight lines along X; the wall pass (`"last"`) then runs round the wall and the island to clean up the line ends. The bit spirals down (`helix`) instead of plunging. See [Pocket operation](../user-guide/pocket.md). |
 | `op2` Pocket "Square recess" | Clears the square 6 mm deep | `offset` clears in rings stepping in from the wall. `dogbone` notches each corner so a square block fits; a round bit alone leaves a 3.175 mm radius there. A 15° ramp takes the bit down. |
 | `op4` Profile "Cut out" | Cuts the plaque out, outside its outline | Through the plywood into the spoilboard, held by four tabs. A 15° ramp in the waste takes the bit down, and a 3 mm arc (`lead`) brings it onto the outline and off it, so the edge has no mark where each pass started. See [Profile operation](../user-guide/profile.md). |
@@ -375,11 +375,11 @@ dreamcarve check plaque.dcv
 ```text
 plaque.dcv:22:5: warning: unused_tool: tool `t1` (`Set me`) is defined but not used by any enabled operation
 Program 1 (T2):
-  Extents (machine coordinates, mm, tool centre): X 15.000..155.000, Y 15.000..105.000, Z -12.000..15.000
+  Extents (machine coordinates, mm, tool center): X 15.000..155.000, Y 15.000..105.000, Z -12.000..15.000
     The cutter's edge reaches X 13.412..156.588, Y 13.412..106.588; keep clamps outside that.
   Estimated time: 46 s (cutting 43 s, dwells 3 s); 737 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 2 (T1):
-  Extents (machine coordinates, mm, tool centre): X 6.825..163.175, Y 6.825..116.175, Z -12.000..15.000
+  Extents (machine coordinates, mm, tool center): X 6.825..163.175, Y 6.825..116.175, Z -12.000..15.000
     The cutter's edge reaches X 3.650..166.350, Y 3.650..119.350; keep clamps outside that.
   Estimated time: 2 min 54 s (cutting 2 min 51 s, dwells 3 s); 529 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 3 min 39 s (cutting 3 min 33 s, dwells 6 s); 1.3 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -414,11 +414,11 @@ Post-processor grblhal.
   op2 `Square recess`: tool `t2` (1/4 end mill), 1 target(s), 6.000 mm deep
   op4 `Cut out`: tool `t2` (1/4 end mill), 1 target(s), 12.000 mm deep
 plaque-1-T2.nc (1334 lines):
-  Extents (machine coordinates, mm, tool centre): X 15.000..155.000, Y 15.000..105.000, Z -12.000..15.000
+  Extents (machine coordinates, mm, tool center): X 15.000..155.000, Y 15.000..105.000, Z -12.000..15.000
     The cutter's edge reaches X 13.412..156.588, Y 13.412..106.588; keep clamps outside that.
   Estimated time: 46 s (cutting 43 s, dwells 3 s); 737 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 plaque-2-T1.nc (448 lines):
-  Extents (machine coordinates, mm, tool centre): X 6.825..163.175, Y 6.825..116.175, Z -12.000..15.000
+  Extents (machine coordinates, mm, tool center): X 6.825..163.175, Y 6.825..116.175, Z -12.000..15.000
     The cutter's edge reaches X 3.650..166.350, Y 3.650..119.350; keep clamps outside that.
   Estimated time: 2 min 54 s (cutting 2 min 51 s, dwells 3 s); 529 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 3 min 39 s (cutting 3 min 33 s, dwells 6 s); 1.3 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -482,11 +482,11 @@ X27.790 Y27.456 Z0.833 F904.128
 ```
 
 The first lines set up the controller and start the spindle, as in the
-coaster's program. The first hole is centred at (27, 27). The bit rapids
-at safe Z to a point 0.913 mm east of the centre, on the helix, then
+coaster's program. The first hole is centered at (27, 27). The bit rapids
+at safe Z to a point 0.913 mm east of the center, on the helix, then
 straight down to 1 mm above the plywood (`Z1.000`), where the helix
 begins: each line goes a little further round a circle 0.9125 mm from
-the centre (2.5 mm, the hole's radius, less 1.5875 mm, the bit's) and a
+the center (2.5 mm, the hole's radius, less 1.5875 mm, the bit's) and a
 little lower, 2 mm a turn. A ramp or helix always starts 1 mm above the
 wood, so the bit never plunges into it and does not spiral down through
 air. The feed is a little under 1000 mm/min, slowed so the bit goes down
@@ -507,7 +507,7 @@ G0 Z15.000
 
 The helix ends at Z −12, 0.2 mm into the spoilboard. The bit then goes
 once round at that depth, in four quarter arcs (`G3`, counter-clockwise),
-so the wall is round and the hole 5 mm across, moves to the centre
+so the wall is round and the hole 5 mm across, moves to the center
 (`G1 X27.000`), off the wall, and rises to safe Z for the next hole.
 
 `plaque-2-T1.nc` starts with the panel:

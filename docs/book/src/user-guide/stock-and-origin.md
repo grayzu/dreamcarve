@@ -16,12 +16,12 @@ the app the first two are the **Stock** step; the heights are on the
 ## Units
 
 **Units** switches every length and feed the app shows between
-millimetres and inches. The status bar's units button does the same.
-Only the display changes: the project file stores millimetres either
+millimeters and inches. The status bar's units button does the same.
+Only the display changes: the project file stores millimeters either
 way, and switching back and forth changes nothing in it.
 
 Any length field takes a value in the other unit if you say so: `0.5 in`
-in a millimetre project becomes 12.7.
+in a millimeter project becomes 12.7.
 
 ## The stock
 
@@ -63,7 +63,7 @@ made from a drawing starts fitted, with a 10 mm margin.
 
 When a shape reaches past the stock, the Stock step says so under its
 title and the rail marks it. Either fit the stock, or move the shape:
-select it on the Design step and drag it, or use **Arrange ▸ Centre on
+select it on the Design step and drag it, or use **Arrange ▸ Center on
 Stock**.
 
 Leave a margin. A Profile that cuts round the outside of a part runs its
@@ -75,7 +75,7 @@ that leaves the stock.
 **Sides**, under Thickness, says whether the stock is cut from its top
 face alone (**One**, the default) or turned over once and cut from both
 faces (**Two**). With Two, **Turned over** says how: **Left to right**,
-about the stock's centre line that runs front to back, or **Front to
+about the stock's center line that runs front to back, or **Front to
 back**, about the one that runs left to right. Two sides need the
 thickness.
 
@@ -93,7 +93,7 @@ The **origin** is the point on the stock the machine treats as X0 Y0 Z0:
 the origin tells DreamCarve where on the stock you will set it, so that
 the program's coordinates come out right.
 
-**XY zero** is one of the stock's four corners, its centre, or
+**XY zero** is one of the stock's four corners, its center, or
 **Custom**, which shows **X** and **Y** fields measured from the stock's
 bottom-left corner.
 
@@ -106,14 +106,14 @@ bottom-left corner.
   material. The top of the stock is then at Z equal to the thickness, and
   cutting moves are measured up from the spoilboard.
 
-On the Viewport the origin is the small mark labelled `0,0`. Changing
+On the Viewport the origin is the small mark labeled `0,0`. Changing
 the origin moves that mark and nothing else: the shapes, the stock and
 the toolpaths stay where they are, because the origin changes the
 numbers in the program, not the part. The pointer's read-out at the
 Viewport's bottom left counts from the new point.
 
 The origin in the project must be the work zero you set at the machine.
-If the project says bottom-left and you zero at the centre, every move is
+If the project says bottom-left and you zero at the center, every move is
 half a stock away from where the Viewport shows it. Run an air cut after
 you change it: [Safety](safety.md#before-every-cut).
 
@@ -122,7 +122,7 @@ side's programs are written from the same point of the table, with the
 stock lying turned over on the same rectangle. Set X and Y zero with
 the first top-side program and do not touch them again; set Z zero
 again on the face that is up after turning. With XY zero at the
-**Centre** the turn leaves it where it was. With a corner, the corner
+**Center** the turn leaves it where it was. With a corner, the corner
 is the machine's, the same corner of the table on both sides, so the
 stock must go back exactly where it was ([Two-sided
 machining](two-sided.md#work-zero-across-the-turn)).
@@ -160,6 +160,6 @@ All three are empty in a new project, and may stay so.
 [Post-processors](post-processors.md#heights-clearance-tool-change-and-park)
 says what the program does with each, and how to choose the machine Z.
 
-To see the heights a program uses, colour the toolpaths **By depth**: the
+To see the heights a program uses, color the toolpaths **By depth**: the
 legend on the Viewport marks the clearance height and each safe Z above
 the stock top, and the deepest cut below it.

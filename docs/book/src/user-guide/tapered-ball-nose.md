@@ -29,7 +29,7 @@ Four numbers describe the bit:
 | `tip_diameter_mm` | The ball's **diameter**: twice the tip radius. Vendors usually give the radius: a bit sold as "0.015 in radius" has `tip_diameter_mm` 0.762. |
 | `taper_angle_deg` | The taper **per side**: the angle from the bit's axis to its flank, half the included angle. Above 0 and at most 45. |
 | `flute_length_mm` | The fluted length, measured from the tip. Above it the shank would rub. It must reach past the ball. |
-| `diameter_mm` | The **cutting diameter**, the widest the bit cuts, the catalogue's "cut diameter": 6.35 mm for a 1/4 in bit. It must be wider than the tip. |
+| `diameter_mm` | The **cutting diameter**, the widest the bit cuts, the catalog's "cut diameter": 6.35 mm for a 1/4 in bit. It must be wider than the tip. |
 
 From the tip up, the bit is the ball, then the cone, tangent to it, and,
 where the cone reaches the cutting diameter, a plain cylinder of that
@@ -178,7 +178,7 @@ is the reason to cut a test coupon before the real boards.
 
 ### Measuring the taper
 
-Catalogue numbers are rounded, and a bit's real cut differs from them
+Catalog numbers are rounded, and a bit's real cut differs from them
 by runout and wear. Two plunge holes measure the taper as the bit cuts:
 
 1. In a flat offcut, plunge the bit straight down at two depths well
@@ -191,7 +191,7 @@ For the 0.762 mm, 6.7° bit the model predicts 1.15 mm at 2 mm and
 3.50 mm at 12 mm: `atan(2.35 / 20)` = 6.7°. A difference of 0.1 mm in one
 diameter moves the taper by about 0.3°, so measure carefully; a third
 hole checks the other two. The holes measure the cone, not the tip:
-leave the tip diameter at the catalogue's. Whatever the measurement,
+leave the tip diameter at the catalog's. Whatever the measurement,
 cut a [coupon](#the-coupon-fit) before an inlay: the coupon measures the
 bit as it cuts, which no hole measured by eye does to the 0.05 mm that
 matters.
@@ -275,7 +275,7 @@ arc below it.
 
 `step_over_fraction` is a fraction of the bit's width at `F`, as for a
 V-bit. Between two rings the ball leaves a scallop, not a V-bit's sharp
-ridge: a few thousandths of a millimetre at the recommended 0.1, where a
+ridge: a few thousandths of a millimeter at the recommended 0.1, where a
 V-bit's ridge is a tenth of `F`. `check` prints it. Clearing passes and
 the offset strategy work as for a V-bit, on the bit's width at each
 depth.
@@ -383,7 +383,7 @@ op2 `DC inlay` seat: moves 0.55 mm per 0.5° of taper, 0.76 mm per 0.05 mm of ti
 That is the quick start's pair, `depth_mm` 6 and `plug_depth_mm` 2: half
 a degree of error in the taper moves the seat 0.55 mm, and 0.05 mm of
 error in the tip radius 0.76 mm. Shallower inlays move less (0.40 mm per
-0.5° at `depth_mm` 4). A cone 0.02 mm wider than modelled, from runout
+0.5° at `depth_mm` 4). A cone 0.02 mm wider than modeled, from runout
 or wear, moves it about 0.34 mm. No hole measured with calipers pins the
 bit down that closely; a coupon does.
 
@@ -437,7 +437,7 @@ and in [Warnings](warnings.md).
 
 ## Limits
 
-- A tapered mill with a flat or bull tip is not modelled; Fusion import
+- A tapered mill with a flat or bull tip is not modeled; Fusion import
   skips it.
 - A Photo V-Carve and a countersink need a V-bit.
 - No stored calibration of the bit: the coupon fit is the calibration.

@@ -2354,7 +2354,7 @@ fn phase7_review() {
     // b: the model sheet.
     drop_and_wait(&mut h, &stl);
     shots.take(&mut h, "b1-sheet-stl-units-not-chosen");
-    common::choose_units(&mut h, "Millimetres");
+    common::choose_units(&mut h, "Millimeters");
     shots.take(&mut h, "b2-sheet-stl-units-chosen");
     h.get_by_role(Role::Dialog)
         .get_by_role_and_label(Role::RadioButton, "Y")
@@ -2413,7 +2413,7 @@ fn phase7_review() {
 
     // c: the mesh on the Design step.
     drop_and_wait(&mut h, &stl);
-    common::choose_units(&mut h, "Millimetres");
+    common::choose_units(&mut h, "Millimeters");
     h.get_by_role(Role::Dialog)
         .get_by_label("Add 1 model")
         .click();
@@ -2554,7 +2554,7 @@ fn phase7_meshes(shots: &Shots) {
             .unwrap();
         h.run();
         drop_and_wait(&mut h, &file);
-        common::choose_units(&mut h, "Millimetres");
+        common::choose_units(&mut h, "Millimeters");
         shots.take(&mut h, "i1-sheet-spoon-from-above");
         let preview = h
             .get_by_role(Role::Dialog)
@@ -4209,7 +4209,7 @@ fn phase5_text_screenshots() {
     h.state_mut()
         .app_mut()
         .tool_event(dc_app::tool::Event::Text("Hook\nplate".to_owned()));
-    h.get_by_role_and_label(Role::RadioButton, "Centre").click();
+    h.get_by_role_and_label(Role::RadioButton, "Center").click();
     h.run_steps(8);
     park_pointer(&mut h);
     shoot_in(&mut h, &out, "03-two-lines-centred-script", &looks);
@@ -4543,7 +4543,7 @@ fn phase5_feedback_screenshots() {
     h.run_steps(8);
     park_pointer(&mut h);
     shoot_in(&mut h, &out, "05-origin", &looks);
-    h.get_by_role_and_label(Role::RadioButton, "Origin: Centre")
+    h.get_by_role_and_label(Role::RadioButton, "Origin: Center")
         .click();
     h.run_steps(8);
 

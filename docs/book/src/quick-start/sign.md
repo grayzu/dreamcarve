@@ -327,7 +327,7 @@ In `sign.dcv`, replace the whole `"operations"` block, from
 
 | Operation | What it cuts | Settings worth knowing |
 | --- | --- | --- |
-| `op1` Drill "Hanging holes" | Plunges the 3.175 mm end mill (`t3`) through at the centre of each hole | The holes are the bit's size, so a Drill, which only goes straight down, cuts them as drawn. See [Drill operation](../user-guide/drill.md). |
+| `op1` Drill "Hanging holes" | Plunges the 3.175 mm end mill (`t3`) through at the center of each hole | The holes are the bit's size, so a Drill, which only goes straight down, cuts them as drawn. See [Drill operation](../user-guide/drill.md). |
 | `op2` V-Carve "Background" | Cuts the background away to a floor 2.5 mm deep round the oval | `targets` names the rectangle and the oval: the oval, inside the rectangle, is an island and stands. `flat_depth_mm: 2.5` stops the carve at 2.5 mm; with the 90° V-bit (`t4`) the walls slope at 45° from the oval's outline down to the floor 2.5 mm out from it. The pass under `clearing` clears that floor with the 6.35 mm end mill (`t2`) first, in rings (`offset`), ramping in at 15°. The V-bit then traces the floor's edge and cleans out the four corners the end mill cannot reach, in rings 0.5 mm apart (`step_over_fraction: 0.1` of its 5 mm cut width at 2.5 mm). |
 | `op3` V-Carve "Lettering" | Carves the letters into the oval | No flat depth: every stroke is cut to the depth its width needs, at most 1.66 mm here, and every serif runs up to a point. The V-bit's cone is 3.175 mm tall, so it can carve any stroke up to 6.35 mm wide without a flat depth; these are at most 3.3 mm. |
 | `op5` Drill "Countersinks" | Opens a 6 mm countersink round the top of each hanging hole, on the background's floor | A Drill with the `countersink` cycle and the V-bit (`t4`). See [The countersinks](#the-countersinks) below. |
@@ -378,19 +378,19 @@ warning: tool_change_avoidable: tool `t2` (`1/4 end mill`) is used by operations
 V-Carve op2 `Background`: deepest cut 2.500 mm below the stock top, clamped at a flat depth of 2.500 mm; V-bit floor ridges 0.250 mm where no clearing pass reaches.
 V-Carve op3 `Lettering`: deepest cut 1.658 mm below the stock top, no flat depth.
 Program 1 (T2):
-  Extents (machine coordinates, mm, tool centre): X 25.000..195.000, Y 75.000..75.000, Z -12.000..15.000
+  Extents (machine coordinates, mm, tool center): X 25.000..195.000, Y 75.000..75.000, Z -12.000..15.000
     The cutter's edge reaches X 23.413..196.588, Y 73.412..76.588; keep clamps outside that.
   Estimated time: 8 s (cutting 5 s, dwells 3 s); 252 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 2 (T1):
-  Extents (machine coordinates, mm, tool centre): X 20.675..199.325, Y 20.675..79.325, Z -2.500..15.000
+  Extents (machine coordinates, mm, tool center): X 20.675..199.325, Y 20.675..79.325, Z -2.500..15.000
     The cutter's edge reaches X 17.500..202.500, Y 17.500..82.500; keep clamps outside that.
   Estimated time: 1 min 14 s (cutting 1 min 11 s, dwells 3 s); 414 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 3 (T3):
-  Extents (machine coordinates, mm, tool centre): X 15.000..205.000, Y 15.000..85.000, Z -5.500..15.000
+  Extents (machine coordinates, mm, tool center): X 15.000..205.000, Y 15.000..85.000, Z -5.500..15.000
     The cutter's edge reaches X 11.825..208.175, Y 11.825..88.175; keep clamps outside that.
   Estimated time: 1 min 30 s (cutting 1 min 27 s, dwells 3 s); 3.7 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Program 4 (T1):
-  Extents (machine coordinates, mm, tool centre): X 3.825..213.175, Y 6.825..93.175, Z -12.000..15.000
+  Extents (machine coordinates, mm, tool center): X 3.825..213.175, Y 6.825..93.175, Z -12.000..15.000
     The cutter's edge reaches X 0.650..216.350, Y 3.650..96.350; keep clamps outside that.
   Estimated time: 1 min 21 s (cutting 1 min 18 s, dwells 3 s); 137 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 4 min 14 s (cutting 4 min 2 s, dwells 12 s); 4.5 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -441,19 +441,19 @@ Post-processor grblhal.
   op5 `Countersinks`: tool `t4` (1/4 90 degree V-bit), 2 target(s), 6.000 mm countersinks, 5.500 mm deep
   op4 `Cut out`: tool `t2` (1/4 end mill), 1 target(s), 12.000 mm deep
 sign-1-T2.nc (25 lines):
-  Extents (machine coordinates, mm, tool centre): X 25.000..195.000, Y 75.000..75.000, Z -12.000..15.000
+  Extents (machine coordinates, mm, tool center): X 25.000..195.000, Y 75.000..75.000, Z -12.000..15.000
     The cutter's edge reaches X 23.413..196.588, Y 73.412..76.588; keep clamps outside that.
   Estimated time: 8 s (cutting 5 s, dwells 3 s); 252 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 sign-2-T1.nc (415 lines):
-  Extents (machine coordinates, mm, tool centre): X 20.675..199.325, Y 20.675..79.325, Z -2.500..15.000
+  Extents (machine coordinates, mm, tool center): X 20.675..199.325, Y 20.675..79.325, Z -2.500..15.000
     The cutter's edge reaches X 17.500..202.500, Y 17.500..82.500; keep clamps outside that.
   Estimated time: 1 min 14 s (cutting 1 min 11 s, dwells 3 s); 414 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 sign-3-T3.nc (5640 lines):
-  Extents (machine coordinates, mm, tool centre): X 15.000..205.000, Y 15.000..85.000, Z -5.500..15.000
+  Extents (machine coordinates, mm, tool center): X 15.000..205.000, Y 15.000..85.000, Z -5.500..15.000
     The cutter's edge reaches X 11.825..208.175, Y 11.825..88.175; keep clamps outside that.
   Estimated time: 1 min 30 s (cutting 1 min 27 s, dwells 3 s); 3.7 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 sign-4-T1.nc (86 lines):
-  Extents (machine coordinates, mm, tool centre): X 3.825..213.175, Y 6.825..93.175, Z -12.000..15.000
+  Extents (machine coordinates, mm, tool center): X 3.825..213.175, Y 6.825..93.175, Z -12.000..15.000
     The cutter's edge reaches X 0.650..216.350, Y 3.650..96.350; keep clamps outside that.
   Estimated time: 1 min 21 s (cutting 1 min 18 s, dwells 3 s); 137 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 Estimated total time: 4 min 14 s (cutting 4 min 2 s, dwells 12 s); 4.5 m of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
@@ -479,7 +479,7 @@ Z range now reaches −5.5 for them.
 Each program passed the safety checks before it was written, including
 the one that holds the V-bit's whole cone, not just its tip, inside the
 shapes it carves ([Safety](../user-guide/safety.md), rule 14), and the
-one that holds each countersink to a plunge at its hole's centre to
+one that holds each countersink to a plunge at its hole's center to
 exactly the depth its mouth needs (rule 15).
 
 ## 8. Read the programs
@@ -609,7 +609,7 @@ The background floor should be flat with no step where the end mill's
 floor meets the V-bit's; the oval's edge should be a clean 45° slope from
 the floor to the surface; every serif and corner of the lettering should
 end in a sharp point at the surface; the holes should be 3.175 mm across,
-each with a countersink 6 mm across at the floor, centred on it and clear
+each with a countersink 6 mm across at the floor, centered on it and clear
 of the oval's slope; and the sign should release after the tabs are cut.
 
 ## Next steps

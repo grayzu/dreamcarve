@@ -108,7 +108,7 @@ never cuts on both boards.
    which the program then writes as it is. Read back, each
    operation's moves are its toolpath, move for move: every straight move
    ends where the toolpath's does, every arc turns the same way about the
-   same centre, and there are no moves in between except a rapid split
+   same center, and there are no moves in between except a rapid split
    into its up-or-down and sideways parts, an arc written as short
    straight moves along it, and a lift to safe Z, or to the clearance
    height, before or after the operation. An arc written in place of a run of straight moves
@@ -167,18 +167,18 @@ never cuts on both boards.
     - a [Drill](drill.md): the bit stays inside one of the circles it
       drills. A [countersink](drill.md#countersink), whose bit is wider
       than its holes by design, is held by rule 15 instead.
-    - a [Bore](bore.md): the centre of the bit stays within the helix
-      radius of one of its circles' centres, the circle's radius less the
+    - a [Bore](bore.md): the center of the bit stays within the helix
+      radius of one of its circles' centers, the circle's radius less the
       bit's and the stock to leave, on the helix, the circle at the bottom and
-      the move to the centre, so the hole is never cut wider than drawn.
-    - an [Engrave](engrave.md): the centre of the bit stays on the line.
+      the move to the center, so the hole is never cut wider than drawn.
+    - an [Engrave](engrave.md): the center of the bit stays on the line.
     - a [Profile](profile.md): the whole width of the bit stays in the
       waste. Cut **outside**, that means outside every part, and cut
       **inside**, inside the hole and off any island left in it. Cut **on
-      line**, the centre of the bit stays on the line, at least a bit's
+      line**, the center of the bit stays on the line, at least a bit's
       width from the part's other lines, so a cut that would cut through
       a ring narrower than the bit stops the export. On an open path in a
-      part, the bit's centre stays on the path and a bit's width from the
+      part, the bit's center stays on the path and a bit's width from the
       part's lines and its other open paths, except near a point where the
       two meet. A cut also keeps a bit's width from the stretches of its
       own line farther along it, so a cut along a U, a tight spiral or a
@@ -188,7 +188,7 @@ never cuts on both boards.
       [Bands narrower than the bit](profile.md#bands-narrower-than-the-bit)). Laps, tab rises,
       entry ramps and helixes, lead arcs and corner relief notches all
       count, so a ramp or lead arc that swings into a part, its own or a
-      neighbour's, stops the export. A lap that runs along one outline at
+      neighbor's, stops the export. A lap that runs along one outline at
       the bit's radius passes even where another, separate shape is
       closer than the bit is wide: that gouge is the `toolpaths_overlap`
       warning. It never passes closer than the radius to another line of
@@ -235,7 +235,7 @@ never cuts on both boards.
       width of its end mill stays inside the ring at every depth, since
       the carve has cleared the ring to the top and below the floor it
       cuts the male board's base, which rule 1 bounds with the cut-out's own
-      `through_cut_allowance_mm`. Its end mill's centre is also held to
+      `through_cut_allowance_mm`. Its end mill's center is also held to
       the cut-out's path, worked out again from the project: the band's
       edge inset by the end mill's radius, or by the V wall's foot plus
       the radius. Its tabs are held as a Profile's: no plunge below a
@@ -317,7 +317,7 @@ never cuts on both boards.
       plane. Touching a wall is allowed. This is worked out exactly, not
       by sampling: arcs as arcs, and for a move that goes down while it
       moves, the closest point found in closed form, so half a
-      millimetre of wall between two samples cannot be missed.
+      millimeter of wall between two samples cannot be missed.
 
     A [tapered ball nose](tapered-ball-nose.md) is held the same way,
     with its own shape in place of the cone: at every point of a move the
@@ -375,7 +375,7 @@ never cuts on both boards.
       the only rapid that starts below it is the lift straight up from
       the bottom of a hole;
     - **every cut is one plunge:** a straight `G1` (never an arc) that
-      starts and ends at the centre of one of the holes, starts no higher
+      starts and ends at the center of one of the holes, starts no higher
       than the retract height, and ends exactly at the bottom;
     - **the shank stays out:** the depth from where the bit's flank meets
       wood to the tip is at most the cone height. That is from the start
@@ -392,13 +392,13 @@ never cuts on both boards.
     plunge is never flattened or arc-fitted, so no tolerance is added.
     Any other failure stops the export with ``emitted line … breaks
     operation `op5`'s countersink: every cut must be a straight plunge at
-    a hole's centre, from no higher than the retract plane to Z …,
+    a hole's center, from no higher than the retract plane to Z …,
     written as plain moves, and every rapid must stay at or above the
     retract plane; this line ends at Z … (project space)``. The first Z
     is the bottom the check derived and the second where the line ends,
     both in project coordinates (Z from the stock bottom): when they
     differ, the plunge stops at the wrong depth; when they agree, the
-    line is at the right depth but off the hole's centre, slanted, an arc
+    line is at the right depth but off the hole's center, slanted, an arc
     or a cycle, or it is a rapid below the retract height. DreamCarve's
     own countersinks never fail it; a failure is a bug to report.
 16. **A photo's grooves stay in its picture, and the moves between them
@@ -455,7 +455,7 @@ never cuts on both boards.
       rough, the whole line lies in the area its level may clear, the
       bit's radius and the stock to leave from the model at that height
       and from everything of the model above it;
-    - **never in kept material:** the bit's centre is inside the
+    - **never in kept material:** the bit's center is inside the
       operation's boundary, and its whole body is out of every shape the
       operation keeps out of, every model it does not name, and the
       walls of the Pocket its model stands in;
@@ -465,7 +465,7 @@ never cuts on both boards.
       are and held like any line.
 
     The slack is what rounding to the program's decimal places takes:
-    half a unit in the last place in height (0.0005 mm in millimetres,
+    half a unit in the last place in height (0.0005 mm in millimeters,
     0.0001 in ÷ 2 in inches), and as much on X and Y. A rough's lines
     are held in plan as a Pocket's are (rule 12), without the arc-fit
     tolerance. A post-processor that writes inches to three decimal
@@ -682,7 +682,7 @@ What it does not check, so you must:
 1. **Read the export output.** Check the operations, their depths, the
    extents, and the list of pauses. The extents line gives the range of
    every axis in machine coordinates, the numbers your controller shows
-   once work zero is set: `X min..max, Y min..max` for the centre of the
+   once work zero is set: `X min..max, Y min..max` for the center of the
    bit and `Z min..max`, where Z min is the deepest cut and Z max is safe Z.
    The line after it widens X and Y by the bit's radius (the largest bit's,
    if there are several): that is where the bit's edge reaches.

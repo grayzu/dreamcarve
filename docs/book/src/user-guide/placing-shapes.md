@@ -7,7 +7,7 @@ them, and delete the ones you do not want cut.
 
 The examples in this chapter use the plaque of the
 [app quick start](../quick-start/app.md#the-plaque-a-second-tool): a
-170 × 120 mm stock, and a 30 mm square whose centre is at X 85, Y 33
+170 × 120 mm stock, and a 30 mm square whose center is at X 85, Y 33
 (its bottom-left corner at X 70, Y 18).
 
 ## The Design step
@@ -50,7 +50,7 @@ is not locked; Escape clears the selection.
 [Shapes and pictures together](#shapes-and-pictures-together) what you
 can do with both selected.
 
-A selected shape is drawn in the accent colour inside a box with a handle
+A selected shape is drawn in the accent color inside a box with a handle
 at each corner and one more above it, and the **Inspector** opens at the
 right with the selection's **Properties**:
 
@@ -75,14 +75,14 @@ commands.
 
 - **Drag** the shape on the Viewport: a selected shape from anywhere on
   it, one that is not selected by its outline. The status bar shows how
-  far it has travelled, and the shape moves when you let go.
+  far it has traveled, and the shape moves when you let go.
 - Press an **arrow key** to nudge it 1 mm. With Shift held a nudge is
   10 mm; with Alt (⌥ on macOS), 0.1 mm. The arrows nudge while nothing
   else has the keyboard: not while you are typing in a field, and not
   after Tab has taken the focus to a list, where they move between rows.
 - Type **X** or **Y**. Typing 95 into X moves the square 10 mm to the
-  right: its centre goes to 95.
-- **Arrange ▸ Centre on Stock** puts the middle of the selection's box
+  right: its center goes to 95.
+- **Arrange ▸ Center on Stock** puts the middle of the selection's box
   on the middle of the stock. The square goes to X 85, Y 60.
 
 To make the stock fit the shapes instead, use **Fit to shapes** on the
@@ -106,12 +106,12 @@ With both selected:
   [origin](#the-origin) of the box round all of them is, and typing one
   moves them all.
 - **W** and **H** show the size of that box but cannot be typed. A
-  picture keeps its proportions and is resized about its own centre, so
+  picture keeps its proportions and is resized about its own center, so
   shapes and pictures cannot be scaled as one; select only the shapes to
   scale them, or one picture to resize it. There are no corner handles
   on the Viewport either.
-- **Rotate** and the flips are greyed out, since a picture cannot turn.
-  **Centre on Stock**, **Align** and **Distribute** work, each picture
+- **Rotate** and the flips are grayed out, since a picture cannot turn.
+  **Center on Stock**, **Align** and **Distribute** work, each picture
   moving by its own outline as a shape does.
 - **Delete**, **Hide** (H), **Show** (Shift H) and **Lock** (L) act on
   all of them, as one step for Undo. Duplicate, Cut, Copy and Group act
@@ -126,18 +126,18 @@ A resize, a turn and a flip are each made about one point of the
 selection's box, its **origin**. That point stays where it is and the
 rest of the selection moves round it.
 
-The origin is the centre of the box until you choose another. The
+The origin is the center of the box until you choose another. The
 **Origin** row of the Properties panel has nine dots, laid out as the
-box is: its four corners, the middles of its four sides and its centre.
+box is: its four corners, the middles of its four sides and its center.
 Click one to make it the origin. The Viewport marks it on the
 selection with a small ring.
 
-- With the origin at the **centre**, typing a larger W grows the shape
+- With the origin at the **center**, typing a larger W grows the shape
   to the left and to the right alike.
 - With the origin at the **bottom-left corner**, the same W grows it to
   the right only, and a quarter turn swings it round that corner.
 
-**X** and **Y** are the origin's too. With the centre chosen they say
+**X** and **Y** are the origin's too. With the center chosen they say
 where the middle of the box is, and typing X 50 puts the middle at 50;
 choose the bottom-left dot and they are that corner's, as in most drawing
 programs.
@@ -147,11 +147,11 @@ you select next, and it is not saved with the project.
 
 ## Resizing
 
-A shape is resized about its [origin](#the-origin): the centre of its
+A shape is resized about its [origin](#the-origin): the center of its
 box, unless you chose another point.
 
 - Type **W** or **H**. With the link closed, typing 20 into W makes the
-  30 mm square 20 × 20 mm, still centred at X 85, Y 33. With the link open, typing 40
+  30 mm square 20 × 20 mm, still centered at X 85, Y 33. With the link open, typing 40
   into H leaves W at 30.
 - **Type 0 into H to lay a line level**, or into **W** to stand it
   upright. A line drawn a little askew has a small height; 0 puts its
@@ -181,7 +181,7 @@ Drill or a Bore skips it, with a warning.
 - Click **Rotate 90° clockwise**, the first Arrange button, or press R.
   Shift R turns the other way.
 - Click the arrow beside that button, or choose **Arrange ▸ Rotate…**,
-  to type an **Angle** in degrees. A positive angle turns anticlockwise.
+  to type an **Angle** in degrees. A positive angle turns counterclockwise.
   Press Enter or click **Rotate**.
 
   ![The Rotate popover under the Arrange buttons: an Angle field holding 30, and a Rotate button](figures/app/place-rotate.png)
@@ -214,7 +214,7 @@ is how you draw half of a symmetric design and make the other half.
    shows Mirror.
 2. Click two points on the Viewport: the line runs through both. Each
    click snaps as any point does, so a line through two nodes of a
-   shape, the centre of a circle, the middle of the stock or a grid
+   shape, the center of a circle, the middle of the stock or a grid
    point is easy to hit. After the first click the mirrored shapes and
    the line follow the pointer; the second click mirrors.
 
@@ -226,7 +226,7 @@ mirrored half against the selection's right edge.
 
 To give the line by numbers, type **X** and **Y** for a point it runs
 through, measured from the origin of the project, and an **Angle** in
-degrees, anticlockwise from +X: 90 is upright, 0 is level. Press Enter
+degrees, counterclockwise from +X: 90 is upright, 0 is level. Press Enter
 or click **Done**. With only the Angle typed, one click on the Viewport
 gives the point and mirrors.
 
@@ -254,7 +254,7 @@ other way, and a rectangle, a circle or a text keeps its sizes. A
 mirrored linked copy is still linked to the others. Locked shapes stay
 where they are and the status bar names them (`“square (2)” is locked,
 so it was not mirrored`). Pictures do not mirror: with a picture
-selected, Mirror… is greyed, as the flips are.
+selected, Mirror… is grayed, as the flips are.
 
 ## Renaming
 
@@ -274,13 +274,13 @@ again.
 be moved by accident. A locked shape can still be selected, and its
 Properties say why the fields are off:
 
-![The copy of the square, locked and selected: grey handles and a small padlock on the Viewport; in the Inspector the X, Y, W and H fields are read-only over the note "Locked: cannot be moved or resized. Operations still cut it." and an Unlock button, and the Arrange buttons are greyed](figures/app/place-locked.png)
+![The copy of the square, locked and selected: gray handles and a small padlock on the Viewport; in the Inspector the X, Y, W and H fields are read-only over the note "Locked: cannot be moved or resized. Operations still cut it." and an Unlock button, and the Arrange buttons are grayed](figures/app/place-locked.png)
 
 A drag or a nudge of a locked shape does nothing, and the status bar says
 `shape “square (2)” is locked`. **Unlock**, or L again, unlocks it.
 
 With some of the selected shapes locked, a drag or a nudge moves none of
-them. The Arrange commands turn, flip or centre the ones that are not
+them. The Arrange commands turn, flip or center the ones that are not
 locked, and the status bar names the rest: `“square (2)” is locked, so it
 stayed where it was`.
 
@@ -361,10 +361,10 @@ macOS), and the **Edit** menu names the step it would take back:
 | Dragged, nudged or typed X or Y | *Undo Move “square”* |
 | Typed W or H, or dragged a corner | *Undo Scale “square”* |
 | Clicked Rotate 90° clockwise | *Undo Rotate “square” 90° clockwise* |
-| Typed an angle of 30 | *Undo Rotate “square” 30° anticlockwise* |
+| Typed an angle of 30 | *Undo Rotate “square” 30° counterclockwise* |
 | Flipped it | *Undo Flip “square” horizontally* |
 | Mirrored it, or two shapes | *Undo Mirror “square”*, *Undo Mirror 2 shapes* |
-| Centred it | *Undo Centre “square” on stock* |
+| Centered it | *Undo Center “square” on stock* |
 | Duplicated it | *Undo Duplicate “square”* |
 | Hid or locked it | *Undo Hide “square”*, *Undo Lock “square”* |
 | Deleted it | *Undo Delete “square”* |

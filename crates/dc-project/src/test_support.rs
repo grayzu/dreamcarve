@@ -226,12 +226,17 @@ pub fn sample_project() -> Project {
 /// V-Carve `"surface_models": []` after its
 /// `start_plane_cleared_externally`, and each Inlay `"surface": null`
 /// after its `safe_z_mm` (both-ways and carved-inlay design addendum,
-/// "Data model"), at the operation's own indent. A file of any other
-/// version is returned as it is.
+/// "Data model"), at the operation's own indent. Work zero at the
+/// stock's centre and a text's alignment are written `"center"` where
+/// the file says `"centre"` (US spelling, 2026-12-12). A file of any
+/// other version is returned as it is but for that spelling.
 #[must_use]
 pub fn at_current_version(text: &str) -> String {
+    let text = text
+        .replace("\"xy\": \"centre\"", "\"xy\": \"center\"")
+        .replace("\"align\": \"centre\"", "\"align\": \"center\"");
     if !text.contains("\"version\": 33,") {
-        return text.to_owned();
+        return text;
     }
     let text = text.replacen(
         "\"version\": 33,",

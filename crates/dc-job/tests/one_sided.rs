@@ -81,6 +81,50 @@ fn as_33(text: &str) -> String {
     out.concat()
 }
 
+/// `text` with the words the US spelling changed (2026-12-12) spelled
+/// as the build the digests were written from spelled them: the
+/// messages, the programs' comments and the summaries said `centre`
+/// and `millimetres`. Every other byte is as it was.
+fn as_british(text: &str) -> String {
+    const WORDS: [(&str, &str); 10] = [
+        ("center", "centre"),
+        ("centers", "centres"),
+        ("centered", "centred"),
+        ("centerline", "centreline"),
+        ("millimeter", "millimetre"),
+        ("millimeters", "millimetres"),
+        ("color", "colour"),
+        ("colors", "colours"),
+        ("neighbor", "neighbour"),
+        ("counterclockwise", "anticlockwise"),
+    ];
+    let mut out = String::with_capacity(text.len());
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        let lower = word.to_lowercase();
+        match WORDS.iter().find(|(us, _)| *us == lower) {
+            Some((_, british)) if word.as_str() == lower => out.push_str(british),
+            Some((_, british)) if word.starts_with(|c: char| c.is_uppercase()) => {
+                let mut chars = british.chars();
+                out.extend(chars.next().map(|c| c.to_ascii_uppercase()));
+                out.push_str(chars.as_str());
+            }
+            _ => out.push_str(word),
+        }
+        word.clear();
+    };
+    for c in text.chars() {
+        if c.is_alphabetic() {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
 /// Every committed one-sided project: its name and its path.
 fn projects() -> Vec<(String, PathBuf)> {
     let mut all = checked_projects();
@@ -202,6 +246,7 @@ fn lines() -> String {
                     parts.extend(finished.total_line);
                     programs = finished.programs.len();
                 }
+                let parts: Vec<String> = parts.iter().map(|part| as_british(part)).collect();
                 let hash = digest(parts.iter().map(String::as_str));
                 let _ = writeln!(out, "{name} {post} {split_name} {programs} {hash:016x}");
             }

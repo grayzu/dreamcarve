@@ -71,7 +71,7 @@ intent. The rules are in the phase 1 and phase 2 functional specs
 - [ ] **S6.** The axis map and origin are a translation and axis mapping
       only: no mirror. `arc_interpolation` is on only where the controller
       documents `G2`/`G3` in the definition's `arc_format`; with `I`/`J`
-      the header selects incremental centres where the controller has the
+      the header selects incremental centers where the controller has the
       mode (`G91.1`), and never `G90.1`.
 - [ ] **S11.** `canned_cycles` is set only for the cycles the
       documentation describes, with their exact words. `G83` and `G73`
@@ -95,7 +95,7 @@ intent. The rules are in the phase 1 and phase 2 functional specs
       own program. No `G43 H`: DreamCarve writes no tool table. No `G49`
       either, unless the controller's documentation shows that a Z zero
       set with an offset active does not include it: the user's zero may
-      include an offset, and cancelling it moves every Z (#286; definitions
+      include an offset, and canceling it moves every Z (#286; definitions
       README, "Tool length offset at touch-off").
 - [ ] **Stale modes.** If the controller keeps a mode that changes every
       coordinate (scaling, rotation, a canned-cycle motion mode, cutter
@@ -189,7 +189,7 @@ both posts by the `dreamcarve` binary.
 Before it trusts `rs274`, the tool runs probe programs, following
 PureCutCNC's harness: a trivial program and a valid arc it must accept,
 and an arc 1 mm off its circle and `G90.1` followed by an arc with
-incremental centres that it must reject. If a probe goes the wrong way,
+incremental centers that it must reject. If a probe goes the wrong way,
 the tool exits 2 and says the interpreter setup is wrong; a rejected
 DreamCarve program exits 1.
 

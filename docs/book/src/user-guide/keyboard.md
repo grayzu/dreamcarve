@@ -34,7 +34,7 @@ except in an open sheet.
 | L | L | Lock the selection, or unlock it when every shape in it is locked | Edit ▸ Lock |
 | F2 | F2 | Rename the selected shape in place | Edit ▸ Rename |
 | R | R | Rotate the selection 90° clockwise | Arrange ▸ Rotate 90° Clockwise |
-| Shift+R | ⇧R | Rotate the selection 90° anticlockwise | Arrange ▸ Rotate 90° Anticlockwise |
+| Shift+R | ⇧R | Rotate the selection 90° counterclockwise | Arrange ▸ Rotate 90° Counterclockwise |
 | Ctrl+Shift+H | ⇧⌘H | Flip the selection left to right | Arrange ▸ Flip Horizontal |
 | Ctrl+Shift+V | ⇧⌘V | Flip the selection top to bottom | Arrange ▸ Flip Vertical |
 | Ctrl+G | ⌘G | Group the selected shapes, so that a click selects them all | Arrange ▸ Group |
@@ -156,7 +156,7 @@ Ctrl 1 to Ctrl 6 (⌘1 to ⌘6 on macOS) open the Design, Stock, Tools,
 Operations, Simulate and Export steps from anywhere.
 Inside an open sheet, such as the Tool Library, Tab stays in the sheet.
 
-The control with the focus has a ring in the accent colour around it. The ring shows only
+The control with the focus has a ring in the accent color around it. The ring shows only
 when you moved there with the keyboard, not when you clicked.
 
 - **Enter** presses the focused button.
@@ -176,7 +176,7 @@ Lengths and feed rates show in the project's units, set on the Stock
 step. Any length or rate field also takes a value with its own unit, as
 the project file does: `1/4 in`, `1 1/4 in` or `6.35 mm` for a length,
 `60 in/min` or `1500 mm/min` for a feed rate. A number with no unit is in
-the project's units. The project file always stores millimetres, so
+the project's units. The project file always stores millimeters, so
 switching the units changes only what you see.
 
 ### Formulas

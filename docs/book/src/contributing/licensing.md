@@ -53,7 +53,7 @@ and commit:
 
 `check-headers` accepts this form. `NOTICE` carries SolidCraft's
 attribution. SolidCraft's name, logo and artwork are under its own brand
-licence: use the name to attribute, and for nothing else.
+license: use the name to attribute, and for nothing else.
 
 ### 3MF
 
@@ -62,7 +62,7 @@ Consortium and as ISO/IEC 25422, and the reader follows it. Reading a
 3MF a user made is interoperability. A 3MF is a zip of XML, read with
 `zip` and `roxmltree`, both listed in `NOTICE`. The 3MF files in
 `tests/fixtures/models/` are written by DreamCarve's own tests; none is
-a sample from another program. A file exported by a modelling program
+a sample from another program. A file exported by a modeling program
 is kept only in `tests/fixtures/modellers/`, with the program and
 version that wrote it.
 
@@ -73,7 +73,7 @@ Unicode-3.0. GPL code is never compatible. LGPL needs a separate review
 before use. The allowed list is in `deny.toml`.
 
 The same holds for code read while porting. A GPL program may still be a
-behaviour reference, as RasterCarve is for Photo V-Carve: its
+behavior reference, as RasterCarve is for Photo V-Carve: its
 documentation and its output on our own inputs may be used, its source
 may not ([What is not a port](porting.md#what-is-not-a-port)).
 
@@ -81,12 +81,12 @@ may not ([What is not a port](porting.md#what-is-not-a-port)).
 
 The Text tool's fonts are compiled into `dc-text` from
 `crates/dc-text/fonts/`. Each is open-licensed, as its publisher released
-it, with its licence in its folder; `fonts/README.md` gives each file's
+it, with its license in its folder; `fonts/README.md` gives each file's
 source, version and checksum, and `NOTICE` lists them all. Most are under
 the SIL Open Font License 1.1, which lets a font be bundled and embedded
-with software and asks that its copyright notice and licence travel with
+with software and asks that its copyright notice and license travel with
 it; Roboto Slab is under the Apache License 2.0. A font is added only
-with its licence read first: one that forbids bundling or embedding stays
+with its license read first: one that forbids bundling or embedding stays
 out, and a font with a Reserved Font Name is never modified. The
 interface's own typefaces, under `crates/dreamcarve-app/assets/`, follow
 the same rules.

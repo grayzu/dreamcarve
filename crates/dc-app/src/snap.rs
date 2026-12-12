@@ -130,7 +130,7 @@ impl SnapKind {
         match self {
             Self::Endpoint => "endpoint",
             Self::Midpoint => "midpoint",
-            Self::Centre => "centre",
+            Self::Centre => "center",
             Self::Intersection => "intersection",
             Self::OnOutline => "on_outline",
             Self::Perpendicular => "perpendicular",
@@ -139,9 +139,13 @@ impl SnapKind {
         }
     }
 
-    /// The kind named `key` in `gui.toml`.
+    /// The kind named `key` in `gui.toml`. `centre`, which builds before
+    /// the US spelling wrote, is [`Self::Centre`] as well.
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
+        if key == "centre" {
+            return Some(Self::Centre);
+        }
         Self::ALL.into_iter().find(|kind| kind.key() == key)
     }
 

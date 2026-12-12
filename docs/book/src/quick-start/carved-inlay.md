@@ -8,7 +8,7 @@ lens's surface turned over on its face, glued in, sawn off, and the
 lens is finished again over it.
 
 It uses a model DreamCarve's tests make, `lens.stl`: the lens,
-centred 50 mm in from the corner of a 100 mm board. Every command is
+centered 50 mm in from the corner of a 100 mm board. Every command is
 run by DreamCarve's test suite exactly as written, and the lines
 marked below are compared with what it prints.
 

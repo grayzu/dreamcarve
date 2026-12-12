@@ -68,7 +68,7 @@ scale_factor = 1.0
 
 `init` and `export --post` read `[export]`, when they create a new
 `post_processor` block. A plain `export --post` keeps the project's own
-mode unless the new post-processor cannot use it. A default the chosen post-processor cannot honour (`"m6"` with any
+mode unless the new post-processor cannot use it. A default the chosen post-processor cannot honor (`"m6"` with any
 post-processor but grblHAL, the only one with `M6`) stops the command with an error naming the config file,
 so a project that `check` would reject is never written.
 
@@ -103,7 +103,7 @@ closes. You never need to edit it. This is what it holds:
 | `[window]` | The window's size and place on the screen |
 | `[panels]` | The widths of the step panel and the Inspector, and whether the step panel shows |
 | `[sections]` | Which groups you left open: in the operation editor, for each kind of operation, and on the Export step |
-| `[visibility]`, `colour` | The **Layers** ticks, and **By operation** or **By depth** |
+| `[visibility]`, `color` | The **Layers** ticks, and **By operation** or **By depth** (an earlier build wrote `colour`, which reads the same) |
 | `recent` | The last ten projects you opened, for the start screen and **File ▸ Open Recent** |
 | `[export_dirs]` | The folder each project was last exported to |
 | `[tab]` | The size and shape of the last tab you set, which the Tab tool gives a new tab |
@@ -116,7 +116,7 @@ A file after a short session looks like this:
 
 ```toml
 theme = "system"
-colour = "by_depth"
+color = "by_depth"
 recent = ["/Users/you/cnc/plaque/plaque.dcv"]
 
 [panels]

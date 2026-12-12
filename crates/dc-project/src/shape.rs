@@ -380,7 +380,9 @@ pub enum Measured {
 pub enum Align {
     /// Every line starts at the origin's X.
     Left,
-    /// Every line is centred on the widest line's middle.
+    /// Every line is centred on the widest line's middle. Saved as
+    /// `"center"`; `"centre"`, which earlier formats wrote, reads the same.
+    #[serde(rename = "center", alias = "centre")]
     Centre,
     /// Every line ends where the widest line ends.
     Right,
