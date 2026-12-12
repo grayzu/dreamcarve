@@ -2170,6 +2170,39 @@ spec it belongs to.
   eye. **The gate on the phase branch**, the first on the build volume
   (`~/.cargo/config.toml` `build-dir`, `/Volumes/RustBuilds`): clean;
   5,355 pass, 0 fail, 59 ignored.
+- **From the maintainer's v0.7.1 testing, 2026-12-12/13.** (1) *A
+  layered map could not be roughed at all* (`off_material` with every
+  tool, clearance, grouping and scale). The fault was in
+  `dc_geometry::offset`: on an outline of thousands of tiny sides (a
+  traced shore) `cavalier_contours` returned open pieces on every
+  retry and `offset()` closed them into a wrong area, so the rough's
+  allowed area had stray holes and S9 rightly refused. `offset()` now
+  falls back to `i_overlay`'s outline offset, held to the same area
+  test (within 0.4 µm on an 11,000-side shore); nothing changes where
+  cavalier worked (`ea0f3600` red, `5be88b93` green; the regression
+  map is generated). Cost: the fallback runs after all of cavalier's
+  retries (the map's `check` 10 s → 29 s in a debug build): to tighten.
+  (2) *A small pit in a heightmap was never roughed to its floor*: the
+  rough's solid-floor rule sealed any pit under 5 % of the map. The
+  rule no longer applies when every target is a heightmap
+  (`8a1e3057`, `62a05e05`). A sweep of 64 roughs over generated maps
+  is committed (`43a9cbb2`, about 55 s): 10 failed before, none now.
+  **Not fixed:** one rough over two contour heightmaps side by side,
+  going down with *To the model's edge*, cuts nothing (each map's
+  continuation covers the other); use one rough a map.
+  (3) *US spelling* in everything a user reads (the maintainer's
+  request): the string table, messages, CLI help, program comments and
+  the book (`e36b441a`, `1c24fe95`, `c8cb481b`, `4dc55b7a`,
+  `507003ba`). Values a user types or a file holds are written the US
+  way and still read the old way (`center`/`centre` for `origin.xy`,
+  text align and `--center`; `color`/`colour` for a contour's
+  `group_by`, `--group` and `gui.toml`); the warning id
+  `image_color_converted` changed (output only). A guard test holds a
+  word list. Several book pictures still show the old words.
+  (4) The docs review and its samples (`docs/research/`) are in; the
+  maintainer decided a four-part book (Get started, Guide, Concepts,
+  Reference), to be rewritten when `v0.7.1` is tagged.
+  **The gate:** clean; 5,370 pass, 0 fail, 59 ignored.
 
 ## Where it stands
 
