@@ -284,6 +284,7 @@ fn source_rough(
             // The terraces are those of the finish's own side.
             face: op.face,
             past_edge_mm: op.past_edge_mm,
+            rest_of: None,
         },
         false,
     ))

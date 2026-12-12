@@ -975,6 +975,12 @@ pub struct SurfaceRoughOp {
     /// Retract height above the stock top, millimetres.
     #[serde(deserialize_with = "units_input::mm")]
     pub safe_z_mm: f64,
+    /// Rest roughing (rest-rough functional spec, capability 224; format
+    /// 34): an earlier enabled Surface Rough with the same targets on the
+    /// same side, whose leftover this one cuts with its own smaller
+    /// tool. Absent from the file when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest_of: Option<OperationId>,
 }
 
 /// A Surface Finish operation (format 33; phase 7 functional spec,

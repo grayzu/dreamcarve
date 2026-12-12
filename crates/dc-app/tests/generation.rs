@@ -755,3 +755,46 @@ fn a_model_tab_changes_the_digest_of_the_surfaces_round_it() {
         );
     }
 }
+
+/// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 230): a
+/// rest rough reads the rough it rests on, its settings and its tool,
+/// never its toolpath, so it is generated again whenever either
+/// changes, and cannot be stale.
+#[test]
+fn a_rest_rough_is_generated_again_when_its_rough_changes() {
+    let mut project = dc_project::test_support::relief_project();
+    let Some(Operation::SurfaceRough(rough)) = project
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "o2")
+        .cloned()
+    else {
+        panic!("the relief has its rough o2");
+    };
+    project
+        .operations
+        .push(Operation::SurfaceRough(dc_project::SurfaceRoughOp {
+            id: op("o9"),
+            name: "Rough rest".into(),
+            tool: dc_project::ToolId::new("t2"),
+            rest_of: Some(rough.id.clone()),
+            ..rough.clone()
+        }));
+    let before = generation::digest(&project, &op("o9"));
+    let mut leaves = project.clone();
+    for slot in &mut leaves.operations {
+        if let Operation::SurfaceRough(r) = slot
+            && r.id == rough.id
+        {
+            r.leave_radial_mm += 0.1;
+        }
+    }
+    assert_ne!(generation::digest(&leaves, &op("o9")), before, "its leave");
+    let mut tool = project.clone();
+    tool.tools
+        .iter_mut()
+        .find(|t| t.id == rough.tool)
+        .unwrap()
+        .diameter_mm += 1.0;
+    assert_ne!(generation::digest(&tool, &op("o9")), before, "its tool");
+}

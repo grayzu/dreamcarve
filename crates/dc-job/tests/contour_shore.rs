@@ -938,3 +938,136 @@ fn a_waterline_rings_every_level_of_a_dense_shore() {
         }
     }
 }
+
+// Rest roughing (`docs/specs/phase-7/rest-rough.md`, acceptance 249,
+// 253 and 254) on the generated maps.
+
+/// The map of `svg` roughed with the maintainer's settings and then
+/// rest roughed with a 1/8 in end mill (`t9`, `o3`), by area, on GRBL;
+/// its build, its stock after the rough alone and after both (cells
+/// 0.25 mm), and its models.
+fn rest_roughed(
+    svg: &str,
+    size: (f64, f64),
+) -> (
+    dc_job::sim::Heightfield,
+    dc_job::sim::Heightfield,
+    Vec<Placed>,
+) {
+    let mut project = roughed(svg, size, &[(0.0, 0.0)], &Rough::reported());
+    project.post_processor = dc_project::PostProcessorRef::latest("grbl").unwrap();
+    let small = dc_project::Tool {
+        id: ToolId::new("t9"),
+        name: "1/8 in end mill".into(),
+        diameter_mm: 3.175,
+        ..project.tools[0].clone()
+    };
+    project.tools.push(small);
+    let Operation::SurfaceRough(rough) = project.operations[0].clone() else {
+        panic!("the rough is first");
+    };
+    project
+        .operations
+        .push(Operation::SurfaceRough(SurfaceRoughOp {
+            id: dc_project::OperationId::new("o3"),
+            name: "Rough rest".into(),
+            tool: ToolId::new("t9"),
+            step_down_mm: Some(3.175),
+            rest_of: Some(rough.id.clone()),
+            ..rough
+        }));
+    // S23–S27 and S37: the export safety pass is part of the build.
+    let built = dc_job::build(&project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
+    let generated = built.generated.unwrap();
+    let planned =
+        dc_job::simulate::plan(&project, &generated, &dc_job::EstimateConfig::default()).unwrap();
+    let board = &planned.boards[0];
+    let grid = dc_job::sim::Grid::of(
+        board.width_mm,
+        board.height_mm,
+        dc_job::sim::CellSpec::CellMm(0.25),
+    )
+    .unwrap();
+    let runs = board.sim_runs();
+    let cut = |count: usize| {
+        let stock = dc_job::sim::Heightfield::uncut(grid, board.thickness_mm).unwrap();
+        match dc_job::sim::build(stock, &runs[..count], 0, &mut |_, _| {}, &mut |_| true).unwrap() {
+            dc_job::sim::Outcome::Finished(field) => field,
+            dc_job::sim::Outcome::Stopped => panic!("not told to stop"),
+        }
+    };
+    (cut(1), cut(2), placed(&project, size))
+}
+
+/// Acceptance 249 and 254 on a map: the rest lowers no cell farther
+/// than its diameter (and a cell) from one the rough left standing over
+/// the surface and the leave, and no cell is cut below the surface and
+/// the axial leave.
+fn rest_cuts_only_near_what_was_left(name: &str, svg: &str, size: (f64, f64)) {
+    let leave_mm = Rough::reported().leave_mm;
+    let (rough, both, models) = rest_roughed(svg, size);
+    let grid = *rough.grid();
+    let (nx, ny) = (grid.nx(), grid.ny());
+    let mut left = Vec::new();
+    let mut lowered = Vec::new();
+    for j in 0..ny {
+        for i in 0..nx {
+            let p = grid.centre(i, j);
+            let (before, after) = (rough.z_mm(i, j).unwrap(), both.z_mm(i, j).unwrap());
+            let surface = surface_mm(&models, p);
+            assert!(
+                after >= surface + leave_mm - 0.01 || surface >= THICKNESS_MM,
+                "{name}: cut to {after} at {p:?}, under {surface} and the leave"
+            );
+            if before > surface + leave_mm + 0.05 {
+                left.push(p);
+            }
+            if after < before - 0.01 {
+                lowered.push(p);
+            }
+        }
+    }
+    assert!(!lowered.is_empty(), "{name}: the rest cuts nothing");
+    let reach_mm = 3.175 + 2.0 * 0.25 + leave_mm;
+    let bucket = |p: dc_geometry::Point| {
+        (
+            (p.x / reach_mm).floor() as i64,
+            (p.y / reach_mm).floor() as i64,
+        )
+    };
+    let mut buckets: std::collections::HashMap<(i64, i64), Vec<dc_geometry::Point>> =
+        std::collections::HashMap::new();
+    for q in &left {
+        buckets.entry(bucket(*q)).or_default().push(*q);
+    }
+    for p in lowered {
+        let (i, j) = bucket(p);
+        let near = (i - 1..=i + 1).any(|a| {
+            (j - 1..=j + 1).any(|b| {
+                buckets
+                    .get(&(a, b))
+                    .is_some_and(|qs| qs.iter().any(|q| q.distance_to(p) <= reach_mm))
+            })
+        });
+        assert!(
+            near,
+            "{name}: the rest lowered {p:?}, far from what the rough left"
+        );
+    }
+}
+
+/// The rest of a rough of the dense shore and of the channels (Map B,
+/// channels 0.5 to 2.5 times the 1/4 in end mill): each exports through
+/// the safety pass on GRBL and cuts only near what the rough left.
+#[test]
+fn a_rest_rough_of_the_dense_shore_and_the_channels_cuts_only_near_what_was_left() {
+    let (svg, size) = dense_shore();
+    rest_cuts_only_near_what_was_left("dense shore", &svg, size);
+    let (svg, size) = channel_map(7, 6.35);
+    rest_cuts_only_near_what_was_left("channels", &svg, size);
+}

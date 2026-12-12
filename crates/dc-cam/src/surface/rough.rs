@@ -423,6 +423,10 @@ impl<'p> Setup<'p> {
 
 /// [`generate`], before a defect it finds names `op`.
 fn rough(project: &Project, op: &SurfaceRoughOp) -> Result<(Toolpath, Vec<Warning>), CamError> {
+    // A rest rough cuts only what the rough it names left (`rest`).
+    if op.rest_of.is_some() {
+        return rest::rough(project, op);
+    }
     let setup = Setup::of(project, op)?;
     let parts = parts_of(op);
     let whole = whole_of(project, op, &parts)?;
@@ -574,6 +578,10 @@ pub fn surface_rough_areas(
     op: &SurfaceRoughOp,
 ) -> Result<Vec<RoughArea>, CamError> {
     let areas = || -> Result<Vec<RoughArea>, CamError> {
+        // A rest rough's own areas at its own levels (`rest`).
+        if op.rest_of.is_some() {
+            return rest::areas(project, op);
+        }
         let setup = Setup::of(project, op)?;
         let parts = parts_of(op);
         let whole = whole_of(project, op, &parts)?;
@@ -622,16 +630,33 @@ pub(super) struct Terrace {
     pub deviation_mm: f64,
     /// What making the level's section had to say.
     pub warnings: Vec<Warning>,
+    /// What each rest rough of the chain read reached at the level, its
+    /// tool centers, and its clearance (its radius and radial leave),
+    /// mm (rest-rough spec, capability 232); empty without one.
+    pub reached: Vec<(Vec<Region>, f64)>,
 }
 
 /// The terraces of Surface Rough `op` of `project`, each part's levels
 /// highest first, and the radius of its cutter, mm: what a cleanup
-/// after it cleans. A part whose floor leaves nothing has none.
+/// after it cleans. A part whose floor leaves nothing has none. A rest
+/// rough's are its chain's first rough's, with what each rest reached
+/// (capability 232).
 ///
 /// # Errors
 ///
 /// As [`surface_rough_areas`].
 pub(super) fn terraces(
+    project: &Project,
+    op: &SurfaceRoughOp,
+) -> Result<(Vec<Vec<Terrace>>, f64), CamError> {
+    if op.rest_of.is_some() {
+        return rest::terraces(project, op);
+    }
+    terraces_plain(project, op)
+}
+
+/// [`terraces`] of a rough that rests on none.
+fn terraces_plain(
     project: &Project,
     op: &SurfaceRoughOp,
 ) -> Result<(Vec<Vec<Terrace>>, f64), CamError> {
@@ -659,6 +684,7 @@ pub(super) fn terraces(
                     bounds: area.bounds,
                     deviation_mm: area.deviation_mm,
                     warnings: area.warnings,
+                    reached: Vec::new(),
                 })
                 .collect(),
         );
@@ -927,13 +953,23 @@ fn level_areas(
     whole: Option<&Surface>,
     part: &SurfaceRoughOp,
 ) -> Result<Vec<LevelArea>, CamError> {
-    let radius_mm = setup.radius_mm;
-    let clear_mm = radius_mm + part.leave_radial_mm;
+    let levels = levels_for(setup, surface, part)?;
+    level_areas_at(setup, surface, whole, part, levels)
+}
+
+/// The levels of `part`, whose surface is `surface`, highest first:
+/// design step 1, its step-downs and its flats.
+fn levels_for(
+    setup: &Setup<'_>,
+    surface: &Surface,
+    part: &SurfaceRoughOp,
+) -> Result<Vec<RoughLevel>, CamError> {
+    let clear_mm = setup.radius_mm + part.leave_radial_mm;
     let flats: Vec<f64> = flats_mm(surface, clear_mm)
         .into_iter()
         .map(|z_mm| z_mm + part.leave_axial_mm)
         .collect();
-    let levels = levels_of(
+    levels_of(
         surface.stock_top_z_mm(),
         surface.floor_z_mm(),
         setup.step_down_mm,
@@ -949,8 +985,20 @@ fn level_areas(
             levels,
             limit: MAX_LEVELS,
         },
-    })?;
+    })
+}
 
+/// The areas of `part` at `levels`, highest first: design step 2 at
+/// any levels, its own ([`level_areas`]) or a rest rough's.
+fn level_areas_at(
+    setup: &Setup<'_>,
+    surface: &Surface,
+    whole: Option<&Surface>,
+    part: &SurfaceRoughOp,
+    levels: Vec<RoughLevel>,
+) -> Result<Vec<LevelArea>, CamError> {
+    let radius_mm = setup.radius_mm;
+    let clear_mm = radius_mm + part.leave_radial_mm;
     let thinning_mm = slice_decimation_tolerance_mm(radius_mm);
     let asked_mm = asked_cell_mm(radius_mm, setup.stepover_mm);
     let (sections, reduced) = surface.sections(asked_mm)?;
@@ -1274,6 +1322,9 @@ fn check_level(setup: &Setup<'_>, op: &SurfaceRoughOp, level: &CutLevel) -> Resu
         off_material(outside_mm2)
     }
 }
+
+mod rest;
+pub use rest::{RestCentres, surface_rest_centres};
 
 #[cfg(test)]
 pub(super) mod tests;

@@ -183,6 +183,11 @@ fn samples() -> Vec<Problem> {
             name: "Rest".into(),
             rest_of: op(),
         },
+        Problem::SurfaceRestOfInvalid {
+            operation: OperationId::new("o9"),
+            name: "Rough rest".into(),
+            rest_of: op(),
+        },
         Problem::HelixNeedsWasteSide {
             operation: op(),
             name: name(),

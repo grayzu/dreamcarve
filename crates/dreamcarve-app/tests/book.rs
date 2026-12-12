@@ -3399,6 +3399,7 @@ fn relief_with_surface_operations() -> dc_project::Project {
         safe_z_mm: 15.0,
         face: dc_project::Face::Top,
         past_edge_mm: 0.0,
+        rest_of: None,
     };
     let finish = SurfaceFinishOp {
         twin: None,
@@ -3507,6 +3508,7 @@ fn tray_cleaned_up(file: &Path) -> dc_project::Project {
         safe_z_mm: 15.0,
         face: dc_project::Face::Top,
         past_edge_mm: 0.0,
+        rest_of: None,
     };
     let finish = SurfaceFinishOp {
         twin: None,

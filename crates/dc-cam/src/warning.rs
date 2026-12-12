@@ -302,6 +302,10 @@ pub enum WarningCode {
     /// [`WarningCode::PocketNoRoom`] is: an operation with nothing to
     /// cut is no reason to stop the others' export.
     SurfaceNoRoom,
+    /// A rest rough cuts an inlet narrower than 1.1 times its tool as a
+    /// full-width slot, with its tool's own feed and step-down
+    /// (rest-rough spec, capability 227): a hint.
+    RestRoughSlots,
     /// A surface operation cuts round a model down to the stock's
     /// bottom all the way round its outline, so the model comes free
     /// with nothing holding it (capability 148; the maintainer's
@@ -404,6 +408,7 @@ impl WarningCode {
             Self::SurfaceRefinementCoarsened => "surface_refinement_coarsened",
             Self::SurfaceRefinementTruncated => "surface_refinement_truncated",
             Self::SurfaceNoRoom => "surface_no_room",
+            Self::RestRoughSlots => "rest_rough_slots",
             Self::SurfaceFreesModel => "surface_frees_model",
             Self::PartOnOneTab => "part_on_one_tab",
             Self::SideOrder => "side_order",
@@ -1313,6 +1318,15 @@ pub enum Warning {
         /// How many rings were added before it stopped.
         rings: u64,
     },
+    /// [`WarningCode::RestRoughSlots`].
+    RestRoughSlots {
+        /// The rest rough.
+        op: OperationId,
+        /// How many inlets it cuts as a slot somewhere.
+        places: usize,
+        /// The deepest level it cuts one at, mm below the stock top.
+        deepest_mm: f64,
+    },
     /// [`WarningCode::SurfaceNoRoom`].
     SurfaceNoRoom {
         /// The Surface Rough.
@@ -1486,6 +1500,7 @@ impl Warning {
             Self::SurfaceRefinementCoarsened { .. } => WarningCode::SurfaceRefinementCoarsened,
             Self::SurfaceRefinementTruncated { .. } => WarningCode::SurfaceRefinementTruncated,
             Self::SurfaceNoRoom { .. } => WarningCode::SurfaceNoRoom,
+            Self::RestRoughSlots { .. } => WarningCode::RestRoughSlots,
             Self::SurfaceFreesModel { .. } => WarningCode::SurfaceFreesModel,
             Self::PartOnOneTab { .. } => WarningCode::PartOnOneTab,
             Self::SideOrder { .. } => WarningCode::SideOrder,
@@ -1562,6 +1577,7 @@ impl Warning {
             | Self::SurfaceRefinementCoarsened { op, .. }
             | Self::SurfaceRefinementTruncated { op, .. }
             | Self::SurfaceNoRoom { op, .. }
+            | Self::RestRoughSlots { op, .. }
             | Self::SurfaceFreesModel { op, .. }
             | Self::SideOrder { rough: op, .. }
             | Self::InlaySurfaceSteep { op, .. }
@@ -1656,6 +1672,7 @@ impl Warning {
             | Self::SurfaceRefinementCoarsened { .. }
             | Self::SurfaceRefinementTruncated { .. }
             | Self::SurfaceNoRoom { .. }
+            | Self::RestRoughSlots { .. }
             | Self::SurfaceFreesModel { .. }
             | Self::PartOnOneTab { .. }
             | Self::SideOrder { .. }
@@ -2650,6 +2667,14 @@ impl fmt::Display for Warning {
                 f,
                 "tool `{tool}` ({} mm) has no room at any of its levels between its models and its boundary, so it cuts nothing; widen the boundary, leave less, or use a smaller tool",
                 diameter(*diameter_mm)
+            ),
+            Self::RestRoughSlots {
+                places, deepest_mm, ..
+            } => write!(
+                f,
+                "it cuts {places} {} narrower than 1.1 times its tool as a full-width slot, the deepest {} mm below the stock top; its tool's own feed and step-down are used there, so check they suit a full-width cut",
+                if *places == 1 { "inlet" } else { "inlets" },
+                rounded(*deepest_mm, 2)
             ),
             Self::SurfaceFreesModel {
                 instance, to_edge, ..

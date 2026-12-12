@@ -6904,3 +6904,101 @@ fn alternate_direction_unused_warns() {
         validate(&p)
     );
 }
+
+// Rest roughing (`docs/specs/phase-7/rest-rough.md`, capability 224,
+// acceptance 255).
+
+/// A Surface Rough's `rest_of` must name an earlier enabled Surface
+/// Rough with the same targets on the same side: later, disabled, other
+/// targets, the other side, a Pocket and an unknown id are each the
+/// error, at `rest_of`, by name; the earlier rough itself is not.
+#[test]
+fn rest_of_must_be_an_earlier_enabled_surface_rough_of_the_same_targets_and_side() {
+    use crate::test_support::relief_project;
+    let base = relief_project();
+    let Some(Operation::SurfaceRough(rough)) = base
+        .operations
+        .iter()
+        .find(|o| o.id().as_str() == "o2")
+        .cloned()
+    else {
+        panic!("the relief has its rough o2");
+    };
+    let rest = SurfaceRoughOp {
+        id: OperationId::new("o9"),
+        name: "Rough rest".into(),
+        tool: ToolId::new("t2"),
+        rest_of: Some(OperationId::new("o2")),
+        ..rough.clone()
+    };
+    let invalid = |rest_of: &str| Problem::SurfaceRestOfInvalid {
+        operation: OperationId::new("o9"),
+        name: "Rough rest".into(),
+        rest_of: OperationId::new(rest_of),
+    };
+    let with = |ops: Vec<Operation>| {
+        let mut p = base.clone();
+        p.operations.retain(|o| o.id().as_str() != "o2");
+        p.operations.extend(ops);
+        validate(&p)
+    };
+    assert_eq!(invalid("o2").severity(), Severity::Error);
+    assert_eq!(
+        invalid("o2").field().as_deref(),
+        Some("operations[o9].rest_of")
+    );
+    let valid = with(vec![
+        Operation::SurfaceRough(rough.clone()),
+        Operation::SurfaceRough(rest.clone()),
+    ]);
+    assert!(!valid.contains(&invalid("o2")), "{valid:?}");
+    // Later.
+    let later = with(vec![
+        Operation::SurfaceRough(rest.clone()),
+        Operation::SurfaceRough(rough.clone()),
+    ]);
+    assert!(later.contains(&invalid("o2")), "{later:?}");
+    // Disabled.
+    let off = SurfaceRoughOp {
+        enabled: false,
+        ..rough.clone()
+    };
+    let problems = with(vec![
+        Operation::SurfaceRough(off),
+        Operation::SurfaceRough(rest.clone()),
+    ]);
+    assert!(problems.contains(&invalid("o2")), "{problems:?}");
+    // Other targets.
+    let other = SurfaceRoughOp {
+        targets: vec![InstanceId::new("i2")],
+        ..rough.clone()
+    };
+    let problems = with(vec![
+        Operation::SurfaceRough(other),
+        Operation::SurfaceRough(rest.clone()),
+    ]);
+    assert!(problems.contains(&invalid("o2")), "{problems:?}");
+    // The other side.
+    let below = SurfaceRoughOp {
+        face: crate::Face::Bottom,
+        ..rough.clone()
+    };
+    let problems = with(vec![
+        Operation::SurfaceRough(below),
+        Operation::SurfaceRough(rest.clone()),
+    ]);
+    assert!(problems.contains(&invalid("o2")), "{problems:?}");
+    // Another kind, and nothing of that id.
+    let on_pocket = SurfaceRoughOp {
+        rest_of: Some(OperationId::new("o1")),
+        ..rest.clone()
+    };
+    let problems = with(vec![Operation::SurfaceRough(on_pocket)]);
+    assert!(problems.contains(&invalid("o1")), "{problems:?}");
+    let dangling = SurfaceRoughOp {
+        rest_of: Some(OperationId::new("nope")),
+        ..rest
+    };
+    let problems = with(vec![Operation::SurfaceRough(dangling)]);
+    assert!(problems.contains(&invalid("nope")), "{problems:?}");
+}

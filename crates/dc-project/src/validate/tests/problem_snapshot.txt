@@ -143,6 +143,11 @@ severity: Error
 field: operations[o2].rest_of
 message: operation `Rest` (`o2`) rests on `o1`, which is not an earlier enabled Pocket with the same targets; rest machining clears what such a Pocket left
 
+code: surface_rest_of_invalid
+severity: Error
+field: operations[o9].rest_of
+message: operation `Rough rest` (`o9`) rests on `o1`, which is not an earlier enabled Surface Rough with the same targets on the same side; a rest rough cuts what such a rough left
+
 code: helix_needs_waste_side
 severity: Error
 field: operations[o1].entry

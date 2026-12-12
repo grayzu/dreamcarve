@@ -1012,6 +1012,14 @@ fn message_fixtures() -> Vec<(Warning, &'static str)> {
             "tool `1/4 end mill` (6.35 mm) has no room at any of its levels between its models and its boundary, so it cuts nothing; widen the boundary, leave less, or use a smaller tool",
         ),
         (
+            Warning::RestRoughSlots {
+                op: op(),
+                places: 3,
+                deepest_mm: 12.0,
+            },
+            "it cuts 3 inlets narrower than 1.1 times its tool as a full-width slot, the deepest 12 mm below the stock top; its tool's own feed and step-down are used there, so check they suit a full-width cut",
+        ),
+        (
             Warning::SurfaceFreesModel {
                 op: op(),
                 instance: InstanceId::new("i2"),
@@ -1147,7 +1155,8 @@ const fn next_code(code: WarningCode) -> Option<WarningCode> {
         C::SurfaceSlopeEmpty => C::SurfaceRefinementCoarsened,
         C::SurfaceRefinementCoarsened => C::SurfaceRefinementTruncated,
         C::SurfaceRefinementTruncated => C::SurfaceNoRoom,
-        C::SurfaceNoRoom => C::SurfaceFreesModel,
+        C::SurfaceNoRoom => C::RestRoughSlots,
+        C::RestRoughSlots => C::SurfaceFreesModel,
         C::SurfaceFreesModel => C::PartOnOneTab,
         C::PartOnOneTab => C::SideOrder,
         C::SideOrder => C::InlaySurfaceSteep,

@@ -459,6 +459,20 @@ pub enum Problem {
         /// The operation named.
         rest_of: OperationId,
     },
+    /// A Surface Rough's `rest_of` is not an earlier enabled Surface Rough
+    /// with the same targets on the same side (rest-rough functional
+    /// spec, capability 224). An error.
+    #[error(
+        "operation `{name}` (`{operation}`) rests on `{rest_of}`, which is not an earlier enabled Surface Rough with the same targets on the same side; a rest rough cuts what such a rough left"
+    )]
+    SurfaceRestOfInvalid {
+        /// The Surface Rough holding the reference.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+        /// The operation named.
+        rest_of: OperationId,
+    },
     /// An On line, Left or Right Profile asks for a helix entry (functional
     /// spec capability 16). A helix sits in material the operation removes,
     /// and those cuts remove only their kerf. An error.
@@ -2648,7 +2662,7 @@ problem_codes! {
     ToolOutOfRange, OpenProfile, UnsafeFileExtension, ToolChangeModeNeedsM6,
     StepDownAboveDiameter, CutterNotFlat, OperationHasNoTargets,
     SpindleSpeedHigh, PlungeAboveFeed, LargeDiameter, DuplicateToolNumber,
-    RestOfInvalid, HelixNeedsWasteSide, CannedCyclesUnsupported,
+    RestOfInvalid, SurfaceRestOfInvalid, HelixNeedsWasteSide, CannedCyclesUnsupported,
     DrillCutterUnusual, ReliefNeedsStepDown, ClearanceBelowSafeZ,
     MachineZNotBelowHome, MachineZNeedsG53, EngraveDeeperThanCone,
     LastPassStockToLeave, LastPassNeedsSide, LastPassThickerThanStepDown,
@@ -2815,7 +2829,8 @@ impl Problem {
             Self::DuplicateToolNumber { tool, .. } | Self::ToolNumberAboveMax { tool, .. } => {
                 Some(format!("tools[{tool}].number"))
             }
-            Self::RestOfInvalid { operation, .. } => {
+            Self::RestOfInvalid { operation, .. }
+            | Self::SurfaceRestOfInvalid { operation, .. } => {
                 Some(format!("operations[{operation}].rest_of"))
             }
             Self::HelixNeedsWasteSide { operation, .. } => {
@@ -3726,7 +3741,7 @@ impl Validator {
                 Operation::VCarve(carve) => self.v_carve(p, op, carve, tool, &at),
                 Operation::Inlay(inlay) => self.inlay(p, inlay, tool, &at),
                 Operation::PhotoVCarve(photo) => self.photo_v_carve(p, op, photo, tool, &at),
-                Operation::SurfaceRough(rough) => self.surface_rough(p, rough, &at),
+                Operation::SurfaceRough(rough) => self.surface_rough(p, rough, index, &at),
                 Operation::SurfaceFinish(finish) => self.surface_finish(p, finish, tool, &at),
             }
             if let (true, Some(tool)) = (op.enabled(), tool) {
@@ -6477,7 +6492,7 @@ impl Validator {
     }
 
     /// A Surface Rough's own fields, in file order (format 33).
-    fn surface_rough(&mut self, p: &Project, op: &SurfaceRoughOp, at: &str) {
+    fn surface_rough(&mut self, p: &Project, op: &SurfaceRoughOp, _index: usize, at: &str) {
         if let Some(step) = op.step_down_mm {
             self.positive(&format!("{at}.step_down_mm"), step);
         }

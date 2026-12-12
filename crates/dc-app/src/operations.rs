@@ -587,6 +587,7 @@ fn with_tool(
             safe_z_mm,
             face: dc_project::Face::Top,
             past_edge_mm: 0.0,
+            rest_of: None,
         }),
         // Capability 144's table.
         Kind::SurfaceFinish => Operation::SurfaceFinish(SurfaceFinishOp {
