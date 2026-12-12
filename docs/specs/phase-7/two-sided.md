@@ -116,7 +116,10 @@ the part loose.
      reason, while it has an operation on the bottom side, a tab on
      the bottom side, a tab on a model, or a *Past the edge line*
      (162) that is not 0: none of them means anything with one side,
-     and none is deleted silently.
+     and none is deleted silently. *Amended 2026-12-13*
+     (`twins-and-through.md`, 232–235): a tab on a drawn shape belongs
+     to the shape, as a model's does, and turning back to One makes it
+     a Profile tab again.
 
 156. **The side switch.** Wherever operations are shown (the
      Operations and Simulate steps, the Viewport's toolpath preview,
@@ -201,7 +204,10 @@ the part loose.
      is a bridge that both sides leave. Surface operations on both
      sides leave it standing: they ride over it as they ride over a Profile's tabs
      (144). Tabs are shown on both sides and in the simulation. They
-     are cut off by hand; nothing DreamCarve writes cuts them.
+     are cut off by hand; nothing DreamCarve writes cuts them. *Amended
+     2026-12-13:* the same tab stands on a drawn shape's outline, centred
+     in the stock's thickness, and every Profile of either side that cuts
+     that outline leaves it (`twins-and-through.md`, 232–236).
 
 164. **The part is never left loose.** After the bottom side's cuts, a
      model that both sides cut round must still be joined to the
