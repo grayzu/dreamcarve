@@ -587,7 +587,7 @@ passes started.
   `"offset"` and export again. Only that operation's moves change. See
   [Pocket operation](../user-guide/pocket.md).
 - Rough a pocket with a large bit and finish its corners with a small one:
-  see [Rest machining](../user-guide/pocket.md#rest-machining).
+  see [Rest machining](../reference/operations/pocket.md#rest-machining).
 - Use another controller: see
   [Post-processors](../user-guide/post-processors.md).
 - Every warning `check` can give, and what to do about it:

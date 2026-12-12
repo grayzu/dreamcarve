@@ -39,7 +39,7 @@ never cuts on both boards.
 2. **Rapids only at safe Z.** Every rapid (`G0`) move is at or above safe Z.
    The first move of the program is a rapid straight up to safe Z. There
    are two exceptions, both straight down and only into air. Above a ramp
-   or helix [entry](../user-guide/pocket.md#entry), and above every straight plunge (a
+   or helix [entry](operations/pocket.md#entry), and above every straight plunge (a
    `plunge` entry, an [Engrave](../user-guide/engrave.md) pass, a corner-relief notch,
    the start of a [V-Carve](../user-guide/v-carve.md) line, whatever its start depth),
    a rapid straight down from safe Z stops 1 mm above the stock top, or
@@ -57,7 +57,7 @@ never cuts on both boards.
 3. **No invented feeds.** Every cutting move carries a feed rate you set on
    the tool: the plunge rate for straight-down moves and tab steps, the feed
    rate for everything else. The one value in between is a move that goes
-   down while it moves sideways, a ramp or helix [entry](../user-guide/pocket.md#entry)
+   down while it moves sideways, a ramp or helix [entry](operations/pocket.md#entry)
    or a smooth [tab](../user-guide/tabs.md)'s ramp down: its feed rate is lowered just
    enough that it goes down no faster than the plunge rate (rule 11). A
    Profile's [last pass](operations/profile.md#last-pass) runs its inside arcs slower

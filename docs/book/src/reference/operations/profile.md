@@ -192,8 +192,8 @@ conventional keeps it on the bit's left.
 
 | The bit runs | Climb | Conventional |
 | --- | --- | --- |
-| Outside the outline it cuts | Clockwise | Counter-clockwise |
-| Inside the outline it cuts | Counter-clockwise | Clockwise |
+| Outside the outline it cuts | Clockwise | Counterclockwise |
+| Inside the outline it cuts | Counterclockwise | Clockwise |
 | `"left"` of an open path | From its first vertex | From its last vertex |
 | `"right"` of an open path | From its last vertex | From its first vertex |
 | `on_line` along an open path | From its last vertex | From its first vertex |
@@ -306,7 +306,7 @@ the waste along the longest straight line that fits, at most three bit
 diameters, stopping a tenth of the bit's diameter short of anything it must
 not touch; then it comes back. A helix is placed next to the start of the
 outline, where it fits with the same margin. A climb cut turns its helix
-the way the outline runs: counter-clockwise inside a hole, clockwise
+the way the outline runs: counterclockwise inside a hole, clockwise
 round a part; conventional turns it the other way.
 
 The bit rapids straight down from safe Z to 1 mm above the stock top,
@@ -569,7 +569,7 @@ corners of a hole cut **inside**, and the inward-pointing corners of a
 part cut **outside** (the inside corner of an L). A square part does not
 seat in such a hole, and a square slot does not take such a part.
 `corner_relief` cuts a short notch into each of those corners after the
-outline is cut, as on a [Pocket](../../user-guide/pocket.md#corner-relief).
+outline is cut, as on a [Pocket](pocket.md#corner-relief).
 
 - `"dogbone"`: the notch runs along the corner's bisector until the bit
   just touches the corner, taking the same small bite out of both walls.

@@ -110,7 +110,7 @@ Warnings drawer.
 | `tool` | The id of the tool. A V-bit, `"cutter": { "v_bit": { "included_angle_deg": 90.0 } }`, with an angle above 0° and below 180°, or a tapered ball nose ([The project file: tools](project-file.md#tools)). See [Choosing a bit angle](#choosing-a-bit-angle). |
 | `strategy` | `"medial"`, along the shape's middle (see [Medial lines and depth](#medial-lines-and-depth)), or `{ "offset": { "step_over_mm": 0.5, "direction": "climb" } }`, in rings stepping in from the outline (see [Offset strategy](#offset-strategy)). |
 | `clearing` | The clearing passes, in the order they cut: a list of `{ "tool", "strategy", "direction", "entry" }`, largest end mill first. `[]` for none. Needs a flat depth. See [Clearing passes](#clearing-passes). |
-| `depth_passes` | How each clearing pass shares its depth among its passes: `"even"`, a new V-Carve's, every pass the same depth; `"full_steps_first"`, full step-downs and the remainder last, as a project from before format 32 keeps. As a [Pocket's](pocket.md#depth-passes). Nothing else of the carve has passes. |
+| `depth_passes` | How each clearing pass shares its depth among its passes: `"even"`, a new V-Carve's, every pass the same depth; `"full_steps_first"`, full step-downs and the remainder last, as a project from before format 32 keeps. As a [Pocket's](../reference/operations/pocket.md#depth-passes). Nothing else of the carve has passes. |
 | `flat_depth_mm` | `null` to carve every part of the shape to its full depth, or the depth of a flat floor below the start plane, more than 0. See [Flat depth](#flat-depth). |
 | `start_depth_mm` | How far below the stock top the carve starts, 0 or more. 0 carves the stock top. See [Start depth](#start-depth). |
 | `start_plane_cleared_externally` | `true` says another program cleared the start plane, when no Pocket or V-Carve floor in this project does. `false` otherwise. See [Start depth](#start-depth). |
@@ -263,9 +263,9 @@ three settings, as a Pocket has them:
 | Field | Meaning |
 | --- | --- |
 | `tool` | The id of a flat end mill (`"end_mill"`). Any other cutter is the error `clearing_needs_end_mill`; an id with no tool is `clearing_dangling_tool`. |
-| `strategy` | `"offset"` or `{ "raster": { "angle_deg": 0.0 } }`, as a [Pocket's](pocket.md#settings). |
+| `strategy` | `"offset"` or `{ "raster": { "angle_deg": 0.0 } }`, as a [Pocket's](../reference/operations/pocket.md#settings). |
 | `direction` | `"climb"` or `"conventional"`. |
-| `entry` | `"plunge"`, `{ "ramp": { "angle_deg": 15.0 } }` or `{ "helix": { "diameter_fraction": 0.8, "angle_deg": 5.0 } }`, as a [Pocket's](pocket.md#entry). |
+| `entry` | `"plunge"`, `{ "ramp": { "angle_deg": 15.0 } }` or `{ "helix": { "diameter_fraction": 0.8, "angle_deg": 5.0 } }`, as a [Pocket's](../reference/operations/pocket.md#entry). |
 
 Each pass is cut as a Pocket of the floor: the floor boundary, at the
 start depth plus `F`, with its wall pass last and no stock to leave. Its
@@ -277,7 +277,7 @@ a 2 mm step-down is two passes of 1.25 mm with Even, a new carve's, and
 
 - **Largest end mill first.** The passes cut in list order, and each one
   cuts only what the passes before it could not reach, as [rest
-  machining](pocket.md#rest-machining) does: a 6.35 mm end mill clears
+  machining](../reference/operations/pocket.md#rest-machining) does: a 6.35 mm end mill clears
   the floor, then a 3.175 mm one only the corners it left.
 - **A wider pass after a narrower one reaches nothing.** A wide end mill
   fits nowhere a narrow one before it could not. Such a list warns

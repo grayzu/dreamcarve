@@ -97,7 +97,7 @@ kind is grayed, and the menu says *Select shapes to add an operation*.
 | Kind | Needs | Chapter |
 | --- | --- | --- |
 | **Profile** | Any shape. An open path is cut on the line, or to its left or right | [Profile](profile.md#add-one) |
-| **Pocket** | Closed shapes | [Pocket](pocket.md#in-the-app) |
+| **Pocket** | Closed shapes | [Pocket](pocket.md#add-one) |
 | **Drill** | Circles | [Drill](drill.md#in-the-app) |
 | **Bore** | Circles | [Bore](bore.md#in-the-app) |
 | **Engrave** | Any shape | [Engrave](engrave.md#in-the-app) |
