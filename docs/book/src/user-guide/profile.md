@@ -237,9 +237,8 @@ mirror.
 
 An open path cut `on_line` is a slot: both sides of the bit cut, so
 there is no climb or conventional. There the direction only picks the
-end the cut starts at, as VCarve does:
-"Conventional starts cutting at the Start point" and "Climb cutting
-starts cutting at the end point".
+end the cut starts at: Conventional starts at the path's first vertex,
+and Climb at its last.
 
 ### Alternate direction
 
@@ -292,7 +291,7 @@ order](machining-order.md).
 ## Entry
 
 `entry` says how the bit gets down to the depth of each pass at the start
-of an outline (VCarve's "Ramps"; Fusion's "Ramp Type"). `init` writes a
+of an outline. `init` writes a
 15° ramp; a project upgraded from format version 7 keeps `"plunge"`, so it
 cuts exactly as before.
 
@@ -404,8 +403,7 @@ until its `entry` is `"plunge"`.
 
 An open path (a line, an arc, a polyline that does not return to its
 start) has no inside or outside, so an Inside or Outside Profile skips it
-with `open_path_skipped`. An `on_line` Profile cuts it, as VCarve's
-Profile "On" cuts an open vector: a slot one bit wide centered on the
+with `open_path_skipped`. An `on_line` Profile cuts it: a slot one bit wide centered on the
 line.
 
 - Each pass runs the whole path at the pass depth, from its first vertex
@@ -447,8 +445,7 @@ cuts the 100 mm to the line's far end, and lifts.
 
 ### Left and right
 
-`"left"` and `"right"` cut beside an open path, as VCarve's Profile cuts
-"to the Left" or "to the Right" of an open vector. Left and right are as
+`"left"` and `"right"` cut beside an open path. Left and right are as
 you look along the path from its first vertex to its last, the way you
 drew it. The importers keep the drawing as you see it, so left is the
 left you see in your drawing program; draw the path the other way and
@@ -472,8 +469,7 @@ kept.
 - **Ends.** The cut ends square: the bit's center stops on the line
   square to the path through its end vertex. Its edge touches the end
   vertex and reaches one radius past it on the cut side only, so the
-  part side is never touched past the end. VCarve's manual does not say
-  how its open cut ends; this keeps the part as drawn.
+  part side is never touched past the end, so the part stays as drawn.
 - **A short end segment.** Inside a turn the bit cannot cut beside the
   start of the next segment: it stops where its two passes meet, which
   is the bit's radius times `cot(θ/2)` along each segment, for a turn
@@ -503,7 +499,7 @@ kept.
   are measured from the end beside the first vertex, whichever end the
   cut starts at. A `helix` entry is an error: the cut removes only its
   own width. There is no lead (`lead_dropped`) and no corner relief
-  (`relief_skipped`), as VCarve gives an open profile none.
+  (`relief_skipped`).
 - **Closed shapes** are not cut: an outline has no first vertex you can
   see, so its left is not shown in the drawing. Each warns
   `side_needs_open_path`; cut it in an Inside, Outside or On line
@@ -536,8 +532,7 @@ Without a lead, each pass starts and ends on the outline itself: the bit
 comes down (or ramps in) on the line it is about to cut and starts
 moving sideways from a standstill against the wall, and at the end it
 stops against the wall and lifts. Both leave a mark. `lead` moves the
-start and the end off the wall onto short arcs (VCarve's "Leads",
-circular; Fusion's "Lead-In" and "Lead-Out"):
+start and the end off the wall onto short arcs:
 
 ```json
 "lead": { "radius_mm": 3.0, "sweep_deg": 90.0, "lead_out": true, "overcut_mm": 1.0 }
@@ -592,7 +587,7 @@ not fit where the cut ends is left off (`lead_dropped`, reason `exit`).
 **On line.** An On line Profile removes only its own cut, so there is no
 waste beside it for an arc: a `lead` there is not cut, and `lead_dropped`
 says so once for the operation. The same goes for `"left"` and
-`"right"`, which cut open paths: VCarve gives an open profile no lead.
+`"right"`, which cut open paths: an open path takes no lead.
 
 ## Corner relief
 
@@ -601,8 +596,7 @@ corners of a hole cut **inside**, and the inward-pointing corners of a
 part cut **outside** (the inside corner of an L). A square part does not
 seat in such a hole, and a square slot does not take such a part.
 `corner_relief` cuts a short notch into each of those corners after the
-outline is cut, as on a [Pocket](pocket.md#corner-relief); the names are
-VCarve's ("Create Fillets": Dog-Bone and T-Bone).
+outline is cut, as on a [Pocket](pocket.md#corner-relief).
 
 - `"dogbone"`: the notch runs along the corner's bisector until the bit
   just touches the corner, taking the same small bite out of both walls.
@@ -660,13 +654,11 @@ Profile of an L-shaped part gets one, in the inside corner of the L.
 
 Every pass of a Profile cuts the finished wall, so each one leaves a faint
 step where it ended, and the bit is pushed off the line by the full depth
-of material on every pass. `last_pass` is VCarve's **Last Pass
-Allowance**: the passes before the last run a little farther from the
-part, leaving the **stock to leave** (`stock_to_leave_mm`, Fusion's "Stock to Leave"), and the last pass runs on the part's path at the
+of material on every pass. `last_pass` sets a **last pass**: the passes before the last run a little farther from the
+part, leaving the **stock to leave** (`stock_to_leave_mm`), and the last pass runs on the part's path at the
 full depth. It takes an even skin off the whole wall in one go, so the
 wall is cut by one pass from top to bottom and comes out clean and to
-size. (Fusion calls the same thing radial stock to leave with a
-finishing pass.)
+size.
 
 ```json
 "last_pass": {
@@ -678,9 +670,9 @@ finishing pass.)
 
 | Field | Meaning |
 | --- | --- |
-| `stock_to_leave_mm` | How much every pass but the last leaves on the wall, in mm. More than 0 and at most a third of the bit's diameter (2.117 mm for a 6.35 mm bit), as VCarve advises: the last pass cuts the full depth, so keep its skin thin. 0.2 to 0.5 mm is usual. |
-| `thickness_mm` | `null` for the usual depth passes, the last of which is the last pass. A number sets how deep the last pass cuts (VCarve's "Set Last Pass Thickness"): the other passes step down to `depth_mm` less it, then the last pass cuts the whole depth. More than 0 and at most `depth_mm` and the step-down in effect (the operation's `step_down_mm`, else the tool's): the last pass is never thicker than a pass. |
-| `reverse` | `true` cuts the last pass the other way round (VCarve's "Reverse direction"): conventional after climbing passes, or climb after conventional ones. Each has its finish; try both on scrap. |
+| `stock_to_leave_mm` | How much every pass but the last leaves on the wall, in mm. More than 0 and at most a third of the bit's diameter (2.117 mm for a 6.35 mm bit): the last pass cuts the full depth, so keep its skin thin. 0.2 to 0.5 mm is usual. |
+| `thickness_mm` | `null` for the usual depth passes, the last of which is the last pass. A number sets how deep the last pass cuts: the other passes step down to `depth_mm` less it, then the last pass cuts the whole depth. More than 0 and at most `depth_mm` and the step-down in effect (the operation's `step_down_mm`, else the tool's): the last pass is never thicker than a pass. |
+| `reverse` | `true` cuts the last pass the other way round: conventional after climbing passes, or climb after conventional ones. Each has its finish; try both on scrap. |
 
 All three keys are needed. An outside Profile of a 60 × 40 mm rectangle,
 12 mm deep in 4 mm passes with a 6.35 mm bit and a 0.5 mm stock to leave, cuts
@@ -834,8 +826,8 @@ pass is the last pass, on the part's path, and warns `last_pass_unused`.
 ### Last pass beside an open path
 
 A [Left or Right](#left-and-right) Profile cuts one side of the bit
-against the part, as an outline cut does, so it takes a last pass too,
-as VCarve's Profile of an open vector does. The earlier passes run the
+against the part, as an outline cut does, so it takes a last pass too.
+The earlier passes run the
 stock to leave farther to the cut side, and the last pass on the bit's usual
 path beside the line.
 
@@ -897,14 +889,12 @@ pass. Every pass runs from X 20 to X 80.
 
 Each closed outline's cut starts somewhere on the bit's path round it, and
 that is where the bit comes down, where a mark is most likely, and where
-`at_distances` tabs are measured from. `start` says where (VCarve's 2D
-Profile "Use vector start point" and "Start At"; Fusion's "Entry
-Positions"):
+`at_distances` tabs are measured from. `start` says where:
 
 | Value | Where each outline's cut starts |
 | --- | --- |
 | `"auto"` | As DreamCarve chooses: from the outline's first vertex, moved by a [lead](#leads) to a straight stretch, or by a ramp or helix that has no room beside a tab. `init` writes this, and files from before format version 14 open with it. |
-| `"first_vertex"` | At the point of the bit's path nearest the outline's first vertex as you drew it, as VCarve's "Use vector start point" plunges at the shape's first point. Cut outside, a corner's path turns round it on an arc, and the cut starts in the middle of that arc. |
+| `"first_vertex"` | At the point of the bit's path nearest the outline's first vertex as you drew it. Cut outside, a corner's path turns round it on an arc, and the cut starts in the middle of that arc. |
 | `{ "near": { "x_mm": 0.0, "y_mm": 0.0 } }` | At the point of each outline's bit path nearest that point, in [project coordinates](project-file.md#coordinates) (the stock's bottom left corner is 0, 0). A point off the stock is fine; inch input works as for any length. |
 
 ```json

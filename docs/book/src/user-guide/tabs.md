@@ -442,8 +442,7 @@ warning: tab_on_corner: operation `op1`: the tab 49 mm along the bit's path roun
 ```
 
 Tabs you place with `--at` or by their point stay where you put them;
-only a request or `--count` moves tabs off corners. VCarve documents no
-corner rule for its tabs; the 30° rule is DreamCarve's.
+only a request or `--count` moves tabs off corners.
 
 ## Which cuts rise over a tab
 

@@ -9,8 +9,8 @@ ball. It carves where a V-bit carves: a [V-Carve](v-carve.md) and an
 [Inlay](inlay.md) take one in place of a V-bit, with the same settings.
 Its sides are steep, a few degrees from the axis where a V-bit's are 15°
 to 45°, so it cuts deep and narrow; its tip is a ball, stronger than a
-V-bit's point and better at clearing chips. Corbin's Workshop recommends
-one for inlays.
+V-bit's point and better at clearing chips, which makes it a good
+choice for inlays.
 
 What changes from a V-bit is the shape at the tip. Near the tip the ball
 cuts, so a groove has a round bottom, a flat floor meets its walls in a
@@ -37,8 +37,7 @@ diameter up to the top of its flutes.
 
 **Per side, not included.** A V-bit's `included_angle_deg` is the full
 angle between its edges, as V-bits are sold; a tapered ball nose's
-`taper_angle_deg` is per side, as tapered bits are sold, and as Fusion
-and Vectric give it. Each is stored the way it is sold, so you type the
+`taper_angle_deg` is per side, as tapered bits are sold. Each is stored the way it is sold, so you type the
 number on the packet. Do not double a tapered ball nose's taper, or
 halve it: a 6.7° bit entered as 13.4° per side, or as 3.35°, carves
 every depth wrong. Every message and `tools list` say "per side".

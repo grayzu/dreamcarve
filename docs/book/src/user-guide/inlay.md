@@ -18,14 +18,6 @@ board above the surface, and plane flat. Because both boards are cut
 with the same V-bit, every corner of the design can be sharp, which no
 end-mill inlay can do.
 
-The method, its four values and the fit procedure follow Corbin's
-Workshop's V-bit inlay documentation for Fusion
-([terminology](https://docs.corbinsworkshop.com/terminology.md),
-[the inlay feature](https://docs.corbinsworkshop.com/vbit_inlay_feature_tab.md),
-[plug setup](https://docs.corbinsworkshop.com/plug-setup-2d.md),
-[fit adjustment](https://docs.corbinsworkshop.com/inlay_fit_adjustment.md)).
-This chapter gives each value Corbin's name next to its own.
-
 Add it to the project's `operations` list by hand; `init` writes only a
 Profile. A complete Inlay, the one of the [inlay pair quick
 start](../quick-start/inlay.md):
@@ -169,12 +161,12 @@ unset.
 One Inlay holds them for both boards, so the female and the male always
 agree. Change one, and both boards' programs follow.
 
-| Field | Corbin's name | What it sets | What changing it does |
-| --- | --- | --- | --- |
-| `depth_mm` (D) | Inlay Depth | The female's pocket depth: its walls slope from the surface down to a flat floor D deep. | A deeper inlay survives more planing. Corbin uses about 2.5 mm for a decorative inlay and about 6 mm for a cutting board. The male's plug grows with it. |
-| `glue_gap_mm` (G) | Inlay Fit Adjustment | The gap between the seated plug's face and the pocket's floor. The male's **start plane**, where its walls pass exactly through the design's outline, is `D − G` below its top, so the plug is `D − G` tall. | Larger: a shorter plug, that seats sooner on its walls, with more gap under it. Smaller: a taller plug, with less gap under it; 0 makes the plug exactly as tall as the pocket is deep. See [The fit](#the-fit). Corbin starts at 0 or 0.25 mm. |
-| `plug_depth_mm` (P) | Plug Depth (Corbin's surface gap plus his fit adjustment) | How far below the start plane the male's band is cut flat. The band's floor is `D − G + P` below the male's top. | With the plug seated, the band, and the rest of the male board, stand P above the female's surface: the room you saw through to take the backing off. Corbin's surface gap is 1.3 to 1.8 mm. |
-| `margin_mm` (M) | Plug Stock Offset | How far beyond the design the male's band reaches, at the start plane. | The band you cut the plug free in. Corbin uses 5 to 7.5 mm; 8 mm is easy to saw in. Larger costs time, not fit. |
+| Field | What it sets | What changing it does |
+| --- | --- | --- |
+| `depth_mm` (D) | The female's pocket depth: its walls slope from the surface down to a flat floor D deep. | A deeper inlay survives more planing. About 2.5 mm is usual for a decorative inlay and about 6 mm for a cutting board. The male's plug grows with it. |
+| `glue_gap_mm` (G) | The gap between the seated plug's face and the pocket's floor. The male's **start plane**, where its walls pass exactly through the design's outline, is `D − G` below its top, so the plug is `D − G` tall. | Larger: a shorter plug, that seats sooner on its walls, with more gap under it. Smaller: a taller plug, with less gap under it; 0 makes the plug exactly as tall as the pocket is deep. See [The fit](#the-fit). Start at 0 or 0.25 mm. |
+| `plug_depth_mm` (P) | How far below the start plane the male's band is cut flat. The band's floor is `D − G + P` below the male's top. | With the plug seated, the band, and the rest of the male board, stand P above the female's surface: the room you saw through to take the backing off. 1.3 to 1.8 mm is usual. |
+| `margin_mm` (M) | How far beyond the design the male's band reaches, at the start plane. | The band you cut the plug free in. 5 to 7.5 mm is usual; 8 mm is easy to saw in. Larger costs time, not fit. |
 
 With the quick start's D 4, G 1, P 2: the pocket is 4 mm deep; the plug is
 3 mm tall above its start plane, 3 mm below the male's top; the band's
@@ -197,14 +189,14 @@ Either past the cone height is the error `v_bit_cone_exceeded`; with
 the male board's thickness unset, only the female's is checked. For the
 common 1/4 in (6.35 mm) bits:
 
-| Angle | Cone height | The quick start's 4, 1, 2 (5 mm on the male) | Corbin's usual 2.5, 0.25, 1.5 (3.75 mm on the male) |
+| Angle | Cone height | The quick start's 4, 1, 2 (5 mm on the male) | A shallower 2.5, 0.25, 1.5 (3.75 mm on the male) |
 | --- | --- | --- | --- |
 | 15° | 24.1 mm | fits | fits |
 | 30° | 11.8 mm | fits | fits |
 | 60° | 5.5 mm | fits | fits |
 | 90° | 3.175 mm | refused: the female's 4 mm too | refused on the male |
 
-With the 90° 1/4 in bit, Corbin's usual values are refused on the male:
+With the 90° 1/4 in bit, those shallower values are refused on the male:
 2.5 − 0.25 + 1.5 = 3.75 mm, past the 3.175 mm cone, though the female's
 2.5 mm fits. Lower the values so that the sum fits, for example
 `depth_mm` 2, `glue_gap_mm` 0.25 and `plug_depth_mm` 1.25 (3 mm), or use a
@@ -216,7 +208,7 @@ always agree.
 A tapered ball nose takes the place of the cone height with its
 **cutting height**, the lower of its flutes and the height where its
 taper reaches its cutting diameter: a 1/4 in bit with 19.05 mm of flute
-takes Corbin's cutting-board depth of 6 mm with room to spare. See [With
+takes a cutting board's depth of 6 mm with room to spare. See [With
 a tapered ball nose](#with-a-tapered-ball-nose).
 
 ### Choosing a V-bit for an inlay
@@ -459,7 +451,7 @@ in the pocket fills. The design stands as the plug.
 - **Floor.** The band is cut flat `plug_depth_mm` below the start plane,
   from the plug's foot out to the band's outer edge.
 - **The plug base.** Under the band, the male board holds the plug
-  together until the glue dries (Corbin's "Plug Base Thickness"). Less
+  together until the glue dries. Less
   than 6 mm of it, `male_board.thickness_mm − (depth_mm − glue_gap_mm +
   plug_depth_mm)`, warns `inlay_plug_base_thin`: use a thicker male
   board. The stock's thickness does not count.
@@ -573,8 +565,7 @@ up rotated half a turn and does not fit until you spin it round. Pencil
 Outside the band the male board is still at full thickness, and it would
 rest on the female's surface before the plug could enter. The plug must
 come out of its board before the test fit. The male's `cut_out` does
-that with an end mill, as Corbin's add-in's optional "Plug Cutout"
-contour does:
+that with an end mill:
 
 ```json
 "cut_out": {
@@ -686,7 +677,7 @@ band's outer edge: a bandsaw or scroll saw.
 By default the male's band is the design grown by `margin_mm` and rounded
 by `outline_rounding_mm`. A **boundary** draws the band's **outer edge**
 instead: you draw a closed shape round the design in your drawing program,
-the way Corbin's add-in and VCarve ask for a boundary vector, and the male
+and the male
 is cut inside it. Use it for a band that is not an even margin all round:
 an oval round a word, a rectangle round a motif, a contour that follows the
 design three or four millimeters out.
@@ -879,8 +870,7 @@ start, under its 1 mm gap. Keep
 
 ## The fit
 
-Fit is found by testing, as Corbin's fit adjustment procedure does:
-cut the female, cut the male, cut the plug free, and press it into the
+Fit is found by testing: cut the female, cut the male, cut the plug free, and press it into the
 pocket dry, without glue.
 
 - **It seats with no gap at the surface**, and its backing stops short
@@ -891,8 +881,8 @@ pocket dry, without glue.
   male. A larger gap makes a shorter plug that seats on its walls first.
 - **The plug will not go in**, or stops well short: lower `glue_gap_mm`,
   by 0.25 mm at a time, and cut a new male. The plug gets taller, its
-  start plane deeper in the male board, which is Corbin's remedy for a
-  plug that is not deep enough to seat.
+  start plane deeper in the male board: the remedy for a plug that is
+  not deep enough to seat.
 - **The top looks right, but a test pair cut in half shows a gap under
   the plug** bigger than you want: lower `glue_gap_mm`; the walls still
   meet, and the glue line under the plug is thinner. Keep it at or above

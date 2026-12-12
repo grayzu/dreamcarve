@@ -3,7 +3,7 @@
 A **Pocket** clears all the material inside a closed shape down to a
 depth: a recess for an inlay, a tray, a lid seat. Shapes inside the pocket
 are **islands**, left standing at full height; a shape inside an island is
-a pocket again. Two clearance strategies, named as VCarve names them:
+a pocket again. Two clearance strategies:
 **offset**, concentric rings stepping in from the wall by the stepover,
 and **raster**, parallel straight lines at an angle you choose. See
 [Raster](#raster).
@@ -123,7 +123,7 @@ along it with its edge on the wall, and round each island with its edge
 on the island. Inside, rings step in by the stepover until nothing is
 left. Each pass cuts the innermost ring first and works outward, so every
 ring cuts into material the ring inside it has opened up, and the wall is
-cut last, with the least load on the bit (PureCutCNC's "inner first").
+cut last, with the least load on the bit.
 
 Between two rings of one pass the bit stays down and cuts straight across
 when the move stays inside the tool-center area; otherwise it lifts to
@@ -161,12 +161,11 @@ from above with Y pointing up, as on every drawing in DreamCarve. `0`
 runs the lines along X, `90` along Y, `45` up and to the right, `135` up
 and to the left. 0 to 180 covers every direction a line can have, so
 180 and more, and anything below 0, are refused (`check` names
-`strategy.raster.angle_deg`). PureCutCNC draws Y downwards, so its 45° is
-DreamCarve's 135°.
+`strategy.raster.angle_deg`).
 
 **The lines** start half a stepover in from the edge of the tool-center
 area and step across it by the stepover. At 0° the first line is half a
-stepover below the top edge, as in PureCutCNC. Where the area is
+stepover below the top edge. Where the area is
 narrower than one stepover, there is one line down its middle. If the
 last line would end up more than a stepover from the far edge, one more
 line goes half a stepover from it, so no strip is left between the lines
@@ -229,7 +228,7 @@ A 100 × 50 mm rectangle with a 6.35 mm bit at 40 % stepover and 0° gives
 - `"first"`: each pass starts with them.
 - `"none"`: they are not cut. With `"offset"` the pocket comes out one
   stepover undersize on every wall, and the walls keep the clearing
-  rings' marks (VCarve's "no profile pass"); a pocket too small for a
+  rings' marks; a pocket too small for a
   second ring is then not cut at all. With `"raster"` the walls keep the
   line ends, and the walls along the lines are up to one stepover
   undersize.
@@ -266,7 +265,7 @@ wall rings of a raster pocket follow it.
 ## Entry
 
 `entry` says how the bit gets down to the depth of each pass, wherever it
-arrives from safe Z (VCarve's "Ramps"; Fusion's "Ramp Type"). A ring or
+arrives from safe Z. A ring or
 raster line reached by a stay-down link from the one before is already at
 depth, so it has no entry.
 
@@ -328,8 +327,7 @@ material the pocket removes: the [safety](#safety) check covers it.
 ## Stock to leave
 
 `stock_to_leave_mm` leaves that much material on every wall and round every
-island, for a finishing Pocket to take off later (VCarve's "Pocket
-Allowance", Fusion's "Stock to Leave"; the sign is VCarve's: a positive value leaves material). The
+island, for a finishing Pocket to take off later: a positive value leaves material. The
 bit's center stays its radius plus the stock to leave from the wall, so the
 wall ring, the clearing rings or raster lines, and the ramp or helix all
 move in by the stock to leave, and the floor is cut as usual. A negative
@@ -346,8 +344,7 @@ leaving stock, then finish it with a smaller bit, either a full Pocket at
 ## Rest machining
 
 A Pocket with `rest_of` set to the id of an earlier Pocket clears only the
-material that Pocket left (Fusion's "Rest Machining"; VCarve's "Use
-Larger Area Clearance Tool" does the same in one toolpath): the band its
+material that Pocket left: the band its
 stock to leave left on the walls, the corners its bit was too round to reach,
 and slots and notches too narrow for it. It uses its own bit, stepover,
 strategy, entry and stock to leave. Everything else in the middle of the
@@ -395,8 +392,7 @@ the notch, under a tenth of the length a full 3.175 mm Pocket would cut.
 A round bit leaves a radius in every inside corner of a pocket, so a
 square part, a hinge leaf or the tenon of a box joint does not sit flat in
 it. `corner_relief` cuts a short notch into each such corner as the wall
-pass goes round it, so the square part fits. The names are VCarve's ("Create
-Fillets": Dog-Bone and T-Bone):
+pass goes round it, so the square part fits:
 
 - `"dogbone"`: the notch runs along the corner's bisector, the line that
   splits the corner in half, until the bit just touches the corner. It
@@ -404,7 +400,7 @@ Fillets": Dog-Bone and T-Bone):
   square corner). Use it where both walls show equally, or where neither
   matters: the usual choice for joints and inlays.
 - `"t_bone"`: the notch runs along one wall, the corner's **longer** edge
-  (as VCarve places it; on equal edges the one nearer the X axis), until
+  (on equal edges, the one nearer the X axis), until
   the bit reaches the corner. It cuts a slot a bit's radius deep into that
   wall and leaves the other wall straight (exactly so in a square corner).
   Use it to keep a visible face clean, or where a slot along the long side

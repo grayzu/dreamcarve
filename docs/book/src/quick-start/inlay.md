@@ -2,7 +2,7 @@
 
 This chapter takes one drawing, the monogram "DC" (for DreamCarve), to one
 project and five G-code programs, and then to dark letters inlaid in a
-light board. It is the V-bit inlay method Corbin's Workshop documents for
+light board. It is the V-bit inlay method often used for
 cutting boards ([Inlay](../user-guide/inlay.md) says more), done with two
 boards cut from one project:
 
@@ -254,10 +254,10 @@ One **Inlay** operation describes both boards with the same values:
 | `targets` | `i1`, `i2` | The two letters. The D's counter, inside the D, is an island in the pocket, and a hole in the plug. |
 | `tool` | `t3` | The 60° V-bit, on both boards. |
 | `male_board` | all `null` | The male board: its width and height `null` are the stock's, 110 × 80 mm, sharing its front-left corner; its thickness is its own, set in the next step. Until it is set, only the female is cut. |
-| `depth_mm` | 4 | The pocket is 4 mm deep (Corbin's "Inlay Depth"). |
-| `glue_gap_mm` | 1 | The plug's face stops 1 mm above the pocket's floor (Corbin's "Inlay Fit Adjustment"). It is the value you change to adjust the fit. |
+| `depth_mm` | 4 | The pocket is 4 mm deep. |
+| `glue_gap_mm` | 1 | The plug's face stops 1 mm above the pocket's floor. It is the value you change to adjust the fit. |
 | `plug_depth_mm` | 2 | The male's flat band is cut 2 mm deeper than the plug's walls need, so the seated plug's backing stands 2 mm clear of the female, room to saw it off. |
-| `margin_mm` | 8 | The male's band reaches 8 mm beyond the letters (Corbin's "Plug Stock Offset"). |
+| `margin_mm` | 8 | The male's band reaches 8 mm beyond the letters. |
 | `outline_rounding_mm` | 10 | The male's band is rounded: its outer edge curves in no tighter than a 10 mm radius, so it runs smoothly over the dips between and round the letters instead of following every notch, and the gap between the letters is filled. |
 | `boundary` | `[]` | No drawn edge: the band is the margin and rounding above. Leave it empty. |
 | `clearing` | `t2` | The end mill clears the flat floor first, on both boards; the V-bit then cuts the walls and the corners the end mill cannot reach. On the male it also cuts the band's outer edge, upright. |
@@ -759,7 +759,7 @@ with an oval drawn round it as the male's edge.
 
 - Every setting, the cone-height rule for choosing the bit, and what each
   of the four values changes: [Inlay](../user-guide/inlay.md).
-- A cutting board: Corbin's Workshop uses about 6 mm of inlay depth for
+- A cutting board: use about 6 mm of inlay depth for
   a board that will be planed hard and used. That is past the 60° bit's
   5.5 mm cone, so use a 60° bit 12.7 mm (1/2 in) across (an 11 mm
   cone), and a male board thick enough to keep 6 mm under its band. A

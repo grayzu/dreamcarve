@@ -205,8 +205,7 @@ once the program builds:
 Estimated time: 46 s (cutting 43 s, dwells 3 s); 21 mm of rapids not included: set [estimate] rapid_mm_min in config.toml. Excludes acceleration.
 ```
 
-It is worked out from the program as written, the way VCarve's
-"Estimating Machining Times" works one out:
+It is worked out from the program as written:
 
 - **Cutting** is every feed move (`G1`, `G2`, `G3`, ramps and plunges
   included) at its programmed feed rate. An arc is measured along the
@@ -230,7 +229,7 @@ Estimated time: 28 s (cutting 20 s, dwells 6 s, rapids 2 s at 3000 mm/min; scale
 
 To calibrate the scale factor, time a real job and divide the time it
 took by the estimate (made with the same `rapid_mm_min`). The result is
-your `scale_factor`, as with VCarve's.
+your `scale_factor`.
 
 ## Mistakes in the file
 

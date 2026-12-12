@@ -4,8 +4,7 @@ A **Drill** plunges the bit straight down at the center of each circle:
 dowel holes, screw holes, pilot holes. The bit never moves sideways in the
 material, so the hole comes out the size of the bit. A circle smaller than
 the bit is not drilled unless you say so ([Holes smaller than the
-bit](#holes-smaller-than-the-bit)). VCarve calls this a "Drilling Toolpath"; Fusion calls it
-"Drill".
+bit](#holes-smaller-than-the-bit)).
 
 For a hole bigger than the bit, use a [Bore](bore.md): it spirals an end
 mill down inside the hole and cuts it to the size you drew. To open a cone
@@ -164,8 +163,7 @@ to 4, 8 and 12. A `retract_mm` larger than `peck_depth_mm` makes the first
 peck stop in the air, as the controller's cycle would; keep the retract
 height below the peck depth.
 
-`peck_depth_mm: null` uses the tool's `step_down_mm`, as VCarve uses the
-tool's pass depth; with both unset, `check` reports it and export refuses.
+`peck_depth_mm: null` uses the tool's `step_down_mm`; with both unset, `check` reports it and export refuses.
 A peck that reaches the bottom of the hole from the retract height in one
 go drills it in one plunge and warns `drill_peck_deeper_than_hole`.
 
@@ -177,15 +175,13 @@ same. A project exported again gives a different peck program.
 
 `retract` says how far the bit lifts between pecks:
 
-- `"full"` lifts all the way out, to the retract height above the stock
-  (VCarve "Retract above cutting start", Fusion "Deep drilling"). The
+- `"full"` lifts all the way out, to the retract height above the stock. The
   chips leave with the bit. The bit then drops back down quickly, at rapid
   speed, to 0.5 mm above the depth it reached, and feeds on from there.
   Use it for deep holes and for materials that pack chips, such as MDF
   and aluminum.
 - `{ "chip_break": { "gap_mm": 0.5 } }` lifts only `gap_mm`, more than 0,
-  then feeds on (VCarve "Retract above the height of the previous pass",
-  Fusion "Chip breaking"). The short lift snaps a long chip without the
+  then feeds on. The short lift snaps a long chip without the
   time of a full retract. Use it in metals and plastics that make
   stringy chips. A gap that would lift above the retract height lifts only
   to the retract height.
@@ -203,9 +199,7 @@ A **countersink** is a cone cut round the top of a hole, so a flat-head
 screw sits flush. The `countersink` cycle plunges a V-bit once at the
 center of each circle, just deep enough for its sides to open a cone of
 the width you ask for. It is a Drill of its own, usually on the same
-circles as an earlier Drill that made the holes. PureCutCNC calls it the
-`countersink` drill type; VCarve has no countersink cycle, and Fusion's
-"Countersink" needs a countersink tool. A complete one, opening 6 mm
+circles as an earlier Drill that made the holes. A complete one, opening 6 mm
 mouths with a 90° V-bit on holes in a floor 2.5 mm deep:
 
 ```json

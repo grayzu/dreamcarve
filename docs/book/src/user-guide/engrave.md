@@ -3,8 +3,7 @@
 An **Engrave** follows lines with the center of the bit on the line: a
 border, a signature, a guide line, the outline of a letter. It cuts open
 paths as well as closed ones, and it never offsets the path, so the groove
-is centered on the line you drew. VCarve calls this "Quick Engraving" with
-the Outline strategy; Fusion calls it "2D Trace".
+is centered on the line you drew.
 
 Add it to the project's `operations` list by hand; `init` writes only a
 Profile. A complete Engrave:

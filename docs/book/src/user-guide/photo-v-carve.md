@@ -4,8 +4,7 @@ A **Photo V-Carve** carves a picture with a V-bit, as rows of straight,
 parallel grooves whose depth follows the picture's brightness: deep where
 it is dark, not cut at all where it is white. A deep groove is wide and
 casts a dark shadow; a shallow one is narrow and leaves the wood's own
-color, so from a step back the grooves read as the picture. It is
-VCarve's "Photo V-Carve Toolpath", and what RasterCarve does.
+color, so from a step back the grooves read as the picture.
 
 It carves one picture in the project, a **bitmap**: [Images](images.md)
 says how to choose and prepare a picture and put it in a project.
@@ -171,23 +170,23 @@ a 60° 6.35 mm V-bit:
 
 ## Settings
 
-| Field | VCarve | RasterCarve | Meaning |
-| --- | --- | --- | --- |
-| `kind` | | | `"photo_v_carve"`. |
-| `id`, `name`, `enabled` | | | As every operation's. |
-| `image` | | the picture | The id of the bitmap to carve, such as `"b1"`. |
-| `tool` | | | The id of a V-bit, with an angle above 0° and below 180°. |
-| `max_depth_mm` | Max Carving Depth | `MAX_DEPTH` | How deep black is carved below the start plane, above 0 and at most the bit's cone height. Never defaulted: `init` leaves it `null`. See [Picking a bit and a depth](#picking-a-bit-and-a-depth). |
-| `start_depth_mm` | | | How far below the stock top the carve starts, 0 or more. 0 carves the stock top. See [Start depth](#start-depth). |
-| `start_plane_cleared_externally` | | | `true` says another program cleared the start plane. See [Start depth](#start-depth). |
-| `line_angle_deg` | Line Angle | `LINE_ANGLE` | The grooves' direction, counterclockwise from the X axis: 0 is along X, 90 along Y. At least 0 and less than 180. `init` writes 22.5. |
-| `line_spacing_fraction` | Line Spacing (a percentage) | `STEPOVER` (a percentage) | How far apart the grooves are, as a fraction of a groove's width at `max_depth_mm`: 1.1 is 110 %. Above 0; below 1 warns. `init` writes 1.1. |
-| `strategy` | Raster, Hatch | the carve strategy | `"raster"`, one set of grooves, or `"hatch"`, a second set at right angles after the first. |
-| `invert` | | | `false`: black is deepest. `true`: white is deepest, for a dark wood. See [Dark and light wood](#dark-and-light-wood). |
-| `sample_mm` | | `LINEAR_RESOLUTION` | How far apart along a groove the picture is read, above 0. `init` writes 0.25. |
-| `stepover_retract_mm` | Stepover Retract | | How far above the start plane the bit lifts between grooves, above 0. `init` writes 1. |
-| `through_cut_allowance_mm` | | | As every operation's; 0 for a carve. |
-| `safe_z_mm` | | | The height above the stock top the bit travels at before the first groove and after the last. |
+| Field | Meaning |
+| --- | --- |
+| `kind` | `"photo_v_carve"`. |
+| `id`, `name`, `enabled` | As every operation's. |
+| `image` | The id of the bitmap to carve, such as `"b1"`. |
+| `tool` | The id of a V-bit, with an angle above 0° and below 180°. |
+| `max_depth_mm` | How deep black is carved below the start plane, above 0 and at most the bit's cone height. Never defaulted: `init` leaves it `null`. See [Picking a bit and a depth](#picking-a-bit-and-a-depth). |
+| `start_depth_mm` | How far below the stock top the carve starts, 0 or more. 0 carves the stock top. See [Start depth](#start-depth). |
+| `start_plane_cleared_externally` | `true` says another program cleared the start plane. See [Start depth](#start-depth). |
+| `line_angle_deg` | The grooves' direction, counterclockwise from the X axis: 0 is along X, 90 along Y. At least 0 and less than 180. `init` writes 22.5. |
+| `line_spacing_fraction` | How far apart the grooves are, as a fraction of a groove's width at `max_depth_mm`: 1.1 is 110 %. Above 0; below 1 warns. `init` writes 1.1. |
+| `strategy` | `"raster"`, one set of grooves, or `"hatch"`, a second set at right angles after the first. |
+| `invert` | `false`: black is deepest. `true`: white is deepest, for a dark wood. See [Dark and light wood](#dark-and-light-wood). |
+| `sample_mm` | How far apart along a groove the picture is read, above 0. `init` writes 0.25. |
+| `stepover_retract_mm` | How far above the start plane the bit lifts between grooves, above 0. `init` writes 1. |
+| `through_cut_allowance_mm` | As every operation's; 0 for a carve. |
+| `safe_z_mm` | The height above the stock top the bit travels at before the first groove and after the last. |
 
 ## How the grooves are laid
 
@@ -605,8 +604,7 @@ picture itself (its size, its PNG) are the bitmap's, listed in
 ## Limits
 
 - One picture per operation, carved whole: no part of a picture, and no
-  vector boundary to carve it inside (PhotoVCarve's "Selected Vectors"
-  strategy).
+  vector boundary to carve it inside.
 - No picture editing: contrast, cropping and rotation are done in an
   image editor first ([Images](images.md#choosing-a-picture)).
 - The picture cannot be rotated: turn it before you add it. The grooves

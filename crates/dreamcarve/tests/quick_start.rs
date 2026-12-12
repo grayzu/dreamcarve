@@ -1817,9 +1817,15 @@ fn photo_v_carve_chapter_runs() {
     ] {
         assert!(text.contains(code), "{PHOTO_GUIDE} names `{code}`");
     }
+    // The book names no other product (the maintainer's decision of
+    // 2026-12-12): the chapter once gave each field another product's name.
+    for product in ["VCarve", "RasterCarve", "Max Carving Depth"] {
+        assert!(
+            !text.contains(product),
+            "{PHOTO_GUIDE} names another product: `{product}`"
+        );
+    }
     for (needle, what) in [
-        ("Max Carving Depth", "gives VCarve's names"),
-        ("RasterCarve", "gives RasterCarve's names"),
         (
             "2 · max_depth_mm · tan(α / 2)",
             "gives the full-depth groove width",

@@ -344,8 +344,7 @@ changes it. Inch values are rounded to the exact decimal (6 places for a
 length, 3 for a feed), as Fusion import rounds them; a value in millimeters
 is kept as you wrote it. A field DreamCarve does
 not know, or a missing one, is an error naming where it is, never silently
-ignored. Each tool must also follow these rules, which come from
-PureCutCNC's tool library:
+ignored. Each tool must also follow these rules:
 
 - `name` is not empty;
 - `diameter_mm` is greater than 0;

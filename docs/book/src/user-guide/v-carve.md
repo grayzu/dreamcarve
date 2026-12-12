@@ -250,7 +250,7 @@ mill instead.
 ## Clearing passes
 
 A clearing pass clears the flat floor with a flat end mill before the
-V-bit carves, as VCarve's "clearance tools" do. Each pass names a tool and
+V-bit carves. Each pass names a tool and
 three settings, as a Pocket has them:
 
 ```json
@@ -343,7 +343,7 @@ pocket.
 
 ## One pass
 
-A carve is cut in one pass, whatever its depth, as PureCutCNC cuts. There
+A carve is cut in one pass, whatever its depth. There
 is no step-down: the tool's `step_down_mm` is not used. For a deep carve
 in hard material, slow the feed, or use the offset strategy, which takes
 the same V in lighter rings.
@@ -352,7 +352,7 @@ the same V in lighter rings.
 
 With `"strategy": { "offset": { "step_over_mm": 0.5, "direction": "climb" } }`
 the carve is cut in rings stepping in from the outline, `step_over_mm`
-apart, as PureCutCNC's "V-Carve offset" does. Each ring is cut at the
+apart. Each ring is cut at the
 depth where the bit's side touches the outline: a ring inset `d` is
 `d / tan(α / 2)` deep, so a 90° bit cuts the ring 0.5 mm in at 0.5 mm, the
 next at 1 mm, and so on, until the rings vanish or reach the flat depth.
@@ -499,8 +499,7 @@ an offset carve's `step_over_mm` is unusable.
   nose](#with-a-tapered-ball-nose)); a tapered bit with a flat tip is not.
 - Open paths are not carved: cut a line at a fixed depth with an
   [Engrave](engrave.md).
-- No depth passes (VCarve's "Multiple Depths"); one pass, whatever the
-  depth.
+- No depth passes: one pass, whatever the depth.
 - No corner sharpening, and no clearing with a ball nose or engraving
   bit.
 - Text is not drawn by DreamCarve: convert lettering to outlines in your

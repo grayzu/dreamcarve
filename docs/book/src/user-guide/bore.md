@@ -4,7 +4,7 @@ A **Bore** cuts a round hole bigger than the end mill to the size you drew
 it: screw holes, dowel holes, holes for a bolt or a bearing. For each
 circle, the bit spirals down a helix inside the hole, close to the wall,
 to the depth. Then it cuts one full circle at the bottom, so the wall is
-round and to size and the floor is flat. Fusion calls this "2D Bore". A
+round and to size and the floor is flat. A
 [Drill](drill.md) only plunges, so its hole is always the bit's size. Use
 a Bore when the hole is bigger than the bit.
 
@@ -102,8 +102,7 @@ hole is cut to depth before the bit moves on.
 
 ## Pitch
 
-`pitch_mm` is how far down each turn of the helix goes (Fusion's
-"Pitch"). One turn removes a full ring of material that deep, so it is a
+`pitch_mm` is how far down each turn of the helix goes. One turn removes a full ring of material that deep, so it is a
 step-down: `null` uses the tool's `step_down_mm`, and a larger pitch is an
 error. A smaller pitch takes more turns, and gives a smoother wall and a
 lighter cut in hard materials or with a small bit.
