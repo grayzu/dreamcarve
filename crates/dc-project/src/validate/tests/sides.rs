@@ -337,8 +337,8 @@ fn past_the_edge_line_is_held_to_the_flute_and_the_thickness() {
 }
 
 /// Capability 163: a model tab is on the outline of an instance of a
-/// model. One whose instance does not exist, places a shape, or has no
-/// such profile is an error.
+/// model or a drawn shape. One whose instance does not exist, or has no
+/// such profile, is an error.
 #[test]
 fn a_model_tab_must_be_on_a_models_outline() {
     let code = "model_tab_not_on_model";
@@ -357,20 +357,12 @@ fn a_model_tab_must_be_on_a_models_outline() {
         "model tab `tab1` is on instance `nope`, which does not exist"
     );
 
+    // A drawn shape takes a tab of its own in a two-sided project
+    // (twins-and-through capability 232, the maintainer's decision of
+    // 2026-12-13): no problem.
     let mut on_shape = two_sided_project();
     ball_tab(&mut on_shape).instance = InstanceId::new("i2");
-    let problems = validate(&on_shape);
-    only_located(&on_shape, &problems, Severity::Error);
-    assert_eq!(
-        problems,
-        vec![Problem::ModelTabNotOnModel {
-            tab: TabId::new("tab1"),
-            why: NotOnModel::Shape {
-                instance: InstanceId::new("i2"),
-                name: "Alignment hole 1".into(),
-            },
-        }]
-    );
+    assert_eq!(validate(&on_shape), Vec::<Problem>::new());
 
     let mut no_profile = two_sided_project();
     ball_tab(&mut no_profile).profile = 3;

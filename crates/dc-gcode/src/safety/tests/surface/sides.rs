@@ -118,6 +118,7 @@ impl Part {
                 y_mm: on.y,
                 width_mm: 6.0,
                 thickness_mm: 4.0,
+                shape: dc_project::TabShape::Rect,
             });
         }
         let turn = Turn::of(&project).unwrap();

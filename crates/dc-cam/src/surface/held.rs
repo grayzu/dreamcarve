@@ -1286,7 +1286,7 @@ impl Cutting {
                     diameter(&op.tool)? + lead_mm,
                     depth(op.depth, op.through_cut_allowance_mm)?,
                 );
-                swept.tabs = profile_tabs(project, view, face, op, swept.cut_z_mm)?;
+                swept.tabs = profile_tabs(project, view, op, swept.cut_z_mm)?;
                 Cut::Swept(swept)
             }
             Operation::Pocket(op) => {
@@ -1463,21 +1463,24 @@ fn placed_paths(
         .collect()
 }
 
-/// The placed tabs of `face` that the Profile `op` of `view` rises over
-/// above `cut_z_mm`, each where its instance puts it in project space,
-/// which is the same place of the stock from either side.
+/// The placed tabs of `view`, the view of `face`, that its Profile `op`
+/// rises over above `cut_z_mm`, each where its instance puts it in
+/// project space, which is the same place of the stock from either side.
+/// They are the view's: the Profile tabs of that side, and every drawn
+/// shape's two-sided tab at its top face as that side sees it
+/// (`Project::on_side`; twins-and-through capability 233), so a drawn
+/// shape's tab is counted for both sides.
 fn profile_tabs(
     project: &Project,
     view: &Project,
-    face: Face,
     op: &ProfileOp,
     cut_z_mm: f64,
 ) -> Result<Vec<ProfileTab>, CamError> {
     let crossed = crate::placed_tabs::crossed_by(view, op)?;
-    Ok(project
+    Ok(view
         .tabs
         .iter()
-        .filter(|tab| tab.face == face && crossed.contains(&tab.id))
+        .filter(|tab| crossed.contains(&tab.id))
         .filter(|tab| tab.height_mm > cut_z_mm)
         .filter_map(|tab| {
             let instance = project.instances.iter().find(|i| i.id == tab.instance)?;

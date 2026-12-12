@@ -89,6 +89,7 @@ fn tabbed(mesh: &TriMesh, text: &[u8]) -> (Project, InstanceId) {
                 y_mm: at.y,
                 width_mm: 6.0,
                 thickness_mm: 4.0,
+                shape: dc_project::TabShape::Rect,
             }
         })
         .collect();

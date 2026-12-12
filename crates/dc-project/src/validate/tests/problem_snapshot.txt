@@ -990,11 +990,6 @@ message: model tab `tab1` is on instance `nope`, which does not exist
 
 code: model_tab_not_on_model
 severity: Error
-field: model_tabs[tab1].instance
-message: model tab `tab1` is on `Alignment hole 1` (`i2`), which is a shape and not a model; place a Profile's tab on a shape
-
-code: model_tab_not_on_model
-severity: Error
 field: model_tabs[tab1].profile
 message: model tab `tab1` is on profile 3 of instance `i1`, whose definition has 1 profile(s), numbered from 0
 
@@ -1032,6 +1027,11 @@ code: photo_on_bottom_side
 severity: Error
 field: operations[o1].face
 message: operation `Portrait` (`o1`) is a Photo V-Carve on the bottom side, and a picture is carved from the top side only; move it to the top side
+
+code: tab_request_two_sided
+severity: Warning
+field: operations[o1].tabs
+message: operation `Cut out` (`o1`) asks for tabs with a height, which a two-sided project cannot leave from both sides: place them as the shape's tabs (`dreamcarve tabs place <dcv> o1`, or Place them in the app), each as thick as the height
 
 code: depth_past_stock
 severity: Error

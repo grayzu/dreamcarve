@@ -184,16 +184,6 @@ fn one_is_refused_while_something_needs_two_sides() {
         holds_slug: None,
         face: Face::Bottom,
     });
-    let mut model_tab = base.clone();
-    model_tab.model_tabs.push(ModelTab {
-        id: TabId::new("mt1"),
-        instance: InstanceId::new("i1"),
-        profile: 0,
-        x_mm: 0.0,
-        y_mm: 0.0,
-        width_mm: 6.0,
-        thickness_mm: 6.0,
-    });
     // The committed two-sided fixture has finishes with Past the edge
     // line 1 mm; with its bottom operations and its model tabs taken
     // away, that alone keeps it two-sided.
@@ -201,6 +191,15 @@ fn one_is_refused_while_something_needs_two_sides() {
         &common::repo_root().join("crates/dc-project/tests/fixtures/dcv/v33/two-sided.dcv"),
     );
     past_edge.operations.retain(|o| o.face() == Face::Top);
+    // With them at 0, its model tabs alone keep it two-sided.
+    let mut model_tab = past_edge.clone();
+    for op in &mut model_tab.operations {
+        match op {
+            dc_project::Operation::SurfaceRough(rough) => rough.past_edge_mm = 0.0,
+            dc_project::Operation::SurfaceFinish(finish) => finish.past_edge_mm = 0.0,
+            _ => {}
+        }
+    }
     past_edge.model_tabs.clear();
 
     let cases: [(&str, Project, KeepsTwoSides); 4] = [
@@ -239,6 +238,25 @@ fn one_is_refused_while_something_needs_two_sides() {
         // The flip is still the user's to change.
         assert!(two(Flip::FrontToBack).apply(&project).is_ok(), "{what}");
     }
+    // A drawn shape's two-sided tab does not keep it two-sided: back to
+    // One it is a top Profile tab as high as it was thick
+    // (twins-and-through capability 235).
+    let mut drawn_tab = base.clone();
+    drawn_tab.model_tabs.push(ModelTab {
+        id: TabId::new("mt1"),
+        instance: InstanceId::new("i1"),
+        profile: 0,
+        x_mm: 0.0,
+        y_mm: 0.0,
+        width_mm: 6.0,
+        thickness_mm: 6.0,
+        shape: dc_project::TabShape::Rect,
+    });
+    assert_eq!(sides::keeps_two_sides(&drawn_tab), None);
+    let one = Command::SetSides(Sides::One).apply(&drawn_tab).unwrap();
+    assert!(one.model_tabs.is_empty());
+    let back = one.tabs.iter().find(|t| t.id.as_str() == "mt1").unwrap();
+    assert_eq!((back.height_mm, back.face), (6.0, Face::Top));
     // A one-sided project has nothing to refuse and says nothing.
     let rows = sides::rows(&plaque(), &strings);
     assert_eq!(rows.one_refused, None);

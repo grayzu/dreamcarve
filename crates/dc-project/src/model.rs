@@ -79,9 +79,11 @@ pub struct Project {
     /// Holding tabs placed on the outlines of instances (ADR-0005).
     /// Every enabled Profile that cuts a tab's outline rises over it.
     pub tabs: Vec<PlacedTab>,
-    /// Tabs on the outlines of models, in a two-sided project (two-sided
-    /// functional spec, capability 163): bridges the surface operations
-    /// of both sides leave. Absent from the file when empty.
+    /// Tabs on the outlines of models and drawn shapes, in a two-sided
+    /// project (two-sided functional spec, capability 163;
+    /// twins-and-through, capability 232): bridges both sides leave, a
+    /// model's by its surface operations, a drawn shape's by its
+    /// Profiles. Absent from the file when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub model_tabs: Vec<ModelTab>,
     /// The Design Tree's groups (format 29; phase 5 functional spec,
@@ -2347,19 +2349,24 @@ pub struct PlacedTab {
     pub face: Face,
 }
 
-/// A tab on a model's outline in a two-sided project (two-sided
-/// functional spec, capability 163): a bridge of stock `thickness_mm`
-/// thick, centred on the edge line, from the model to the stock standing
-/// round it. It belongs to the model, not to a side: the surface
-/// operations of both sides leave it, and it is cut off by hand.
+/// A tab on an outline in a two-sided project: a model's (two-sided
+/// functional spec, capability 163) or a drawn shape's (twins-and-through
+/// functional spec, capability 232). A bridge of stock `thickness_mm`
+/// thick, from the part to the stock standing round it. It belongs to
+/// the part, not to a side, and it is cut off by hand.
+///
+/// - **On a model** it is centred on the edge line, and the surface
+///   operations of both sides leave it.
+/// - **On a drawn shape** it is centred in the stock's thickness, and
+///   every Profile of either side that cuts the outline leaves it, each
+///   up to the tab's top face as seen from its own side
+///   ([`ModelTab::as_placed`], which each side's view holds it as).
 ///
 /// Its place is a point in definition space, as a [`PlacedTab`]'s is
 /// (ADR-0005), so it follows the instance when the instance moves. It is
-/// its own type because what reads it differs: a [`PlacedTab`] is read by
-/// a Profile, has a height above the stock bottom and a shape, and
-/// belongs to its Profile's side; a model tab is read by surface
-/// operations of both sides, has a thickness about a line that is not
-/// level, and has no side.
+/// its own type because what reads it differs: a [`PlacedTab`] has a
+/// height above one side's bed and belongs to its Profile's side; a model
+/// tab has a thickness about a middle and no side.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelTab {
@@ -2380,9 +2387,56 @@ pub struct ModelTab {
     #[serde(deserialize_with = "units_input::mm")]
     pub width_mm: f64,
     /// The tab's thickness, millimetres, above 0 and at most the
-    /// stock's: half of it above the edge line and half below.
+    /// stock's: half of it above the edge line (a drawn shape's: the
+    /// middle of the stock's thickness) and half below.
     #[serde(deserialize_with = "units_input::mm")]
     pub thickness_mm: f64,
+    /// The tab's cross-section on a drawn shape, as a Profile's tab has
+    /// one; a model's tab is not read for it. Absent from the file when
+    /// [`TabShape::Rect`], so a file written before it reads the same.
+    #[serde(default = "TabShape::rect", skip_serializing_if = "TabShape::is_rect")]
+    pub shape: TabShape,
+}
+
+impl ModelTab {
+    /// `tab`, a Profile's tab on a drawn shape, as that shape's
+    /// two-sided tab (twins-and-through functional spec, capability 235):
+    /// the same id, place, width and shape, `thickness_mm` thick.
+    #[must_use]
+    pub fn from_placed(tab: &PlacedTab, thickness_mm: f64) -> Self {
+        Self {
+            id: tab.id.clone(),
+            instance: tab.instance.clone(),
+            profile: tab.profile,
+            x_mm: tab.x_mm,
+            y_mm: tab.y_mm,
+            width_mm: tab.width_mm,
+            thickness_mm,
+            shape: tab.shape,
+        }
+    }
+
+    /// This tab, on a drawn shape in stock `stock_thickness_mm` thick, as
+    /// a Profile of either side leaves it (capability 233): a Profile tab
+    /// of the view's top side whose top is the tab's top face seen from
+    /// that side, `T/2 + t/2` above its bed. The same from either face,
+    /// since the tab is centred in the thickness. It holds a slug when it
+    /// is on a hole's edge, as the user put it there.
+    #[must_use]
+    pub fn as_placed(&self, stock_thickness_mm: f64) -> PlacedTab {
+        PlacedTab {
+            id: self.id.clone(),
+            instance: self.instance.clone(),
+            profile: self.profile,
+            x_mm: self.x_mm,
+            y_mm: self.y_mm,
+            width_mm: self.width_mm,
+            height_mm: stock_thickness_mm / 2.0 + self.thickness_mm / 2.0,
+            shape: self.shape,
+            holds_slug: Some(true),
+            face: Face::Top,
+        }
+    }
 }
 
 /// The width of a new model tab, millimetres (two-sided functional spec,
@@ -2392,6 +2446,29 @@ pub const MODEL_TAB_WIDTH_MM: f64 = 10.0;
 /// The thickness of a new model tab, millimetres (two-sided functional
 /// spec, capability 163 and open question 6).
 pub const MODEL_TAB_THICKNESS_MM: f64 = 6.0;
+
+/// The width of a new tab on a drawn shape in a two-sided project when
+/// none is given, millimetres: a Profile tab's, `init`'s
+/// (twins-and-through functional spec, capability 232).
+pub const SHAPE_TAB_WIDTH_MM: f64 = 8.0;
+
+/// The most a new tab on a drawn shape in a two-sided project is thick,
+/// millimetres: a Profile tab's default height (capability 232).
+pub const SHAPE_TAB_THICKNESS_MM: f64 = 3.0;
+
+/// How thick a new tab on a drawn shape of a two-sided project is,
+/// millimetres (capability 232): [`SHAPE_TAB_THICKNESS_MM`], or a third of
+/// a thinner stock, so each side has as much to cut as the tab keeps;
+/// [`SHAPE_TAB_THICKNESS_MM`] while the thickness is not set.
+#[must_use]
+pub fn shape_tab_thickness_mm(stock: &Stock) -> f64 {
+    stock
+        .thickness_mm
+        .filter(|t| t.is_finite() && *t > 0.0)
+        .map_or(SHAPE_TAB_THICKNESS_MM, |t| {
+            SHAPE_TAB_THICKNESS_MM.min(t / 3.0)
+        })
+}
 
 /// Holding tabs to place on every outline a Profile cuts (ADR-0005):
 /// a generator of [`PlacedTab`]s with the phase 2 layout rules, as
@@ -2448,4 +2525,24 @@ pub enum TabShape {
     Rect,
     /// Triangular bridge: straight ramps up to the tab top and back down.
     Smooth,
+}
+
+impl TabShape {
+    /// [`TabShape::Rect`], for serde's `default`.
+    #[must_use]
+    pub const fn rect() -> Self {
+        Self::Rect
+    }
+
+    /// Whether this is [`TabShape::Rect`], which a model tab leaves out of
+    /// the file. Takes a reference because serde's `skip_serializing_if`
+    /// calls it so.
+    #[must_use]
+    #[allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's skip_serializing_if passes a reference"
+    )]
+    pub const fn is_rect(&self) -> bool {
+        matches!(self, Self::Rect)
+    }
 }

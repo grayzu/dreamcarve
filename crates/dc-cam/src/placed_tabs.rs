@@ -22,7 +22,8 @@ use std::ops::Range;
 
 use dc_geometry::{EPS_MM, Point, Polyline, approx_eq, nearest_point};
 use dc_project::{
-    InstanceId, Operation, OperationId, PlacedTab, ProfileOp, Project, TabId, TabShape, TabSpec,
+    Face, InstanceId, Operation, OperationId, PlacedTab, ProfileOp, Project, TabId, TabShape,
+    TabSpec,
 };
 
 use crate::error::{CamError, ShapeRef, at, at_mut};
@@ -615,6 +616,93 @@ pub fn along_outline_mm(project: &Project, tab: &PlacedTab) -> Option<(f64, f64)
         .get(tab.profile)?;
     let near = nearest_point(profile, Point::new(tab.x_mm, tab.y_mm))?;
     Some((near.along_mm, near.gap_mm))
+}
+
+/// What a drawn shape's two-sided tab is left as once both sides are
+/// cut (twins-and-through functional spec, capability 233): the stock
+/// standing across it, mm above the bed in project space, and the
+/// enabled Profiles that leave it, each with its side, in cut order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bridge {
+    /// The bridge's underside, mm above the stock bottom.
+    pub bottom_z_mm: f64,
+    /// The bridge's top, mm above the stock bottom.
+    pub top_z_mm: f64,
+    /// The enabled Profiles that cut the tab's outline, with their side.
+    pub by: Vec<(OperationId, Face)>,
+}
+
+impl Bridge {
+    /// How thick the bridge is, mm.
+    #[must_use]
+    pub fn thickness_mm(&self) -> f64 {
+        self.top_z_mm - self.bottom_z_mm
+    }
+}
+
+/// The bridge model tab `tab` of a drawn shape leaves in a two-sided
+/// project (capability 233). Each side's view holds the tab at its top
+/// face as that side sees it (`Project::on_side`), and each enabled
+/// Profile of the side whose path passes it rises over it there, so a
+/// side cuts the tab's stretch down to that face, or to its own floor
+/// where it stops above it. The bridge's top is the lowest any top-side
+/// Profile leaves there, its underside the highest any bottom-side one
+/// leaves, in project space; a side whose Profiles pass it nowhere leaves
+/// its own face. With *To the middle* on both sides it is the tab's thickness,
+/// `T/2 ± t/2`; never thinner while the thickness is at most the stock's.
+///
+/// `None` when `tab` is no model tab of `project` on a drawn shape, when
+/// the project is cut from one side or its thickness is not set.
+#[must_use]
+pub fn bridge(project: &Project, tab: &TabId) -> Option<Bridge> {
+    let thickness_mm = project.stock.thickness_mm?;
+    if !project.stock.sides.is_two() {
+        return None;
+    }
+    let model_tab = project.model_tabs.iter().find(|t| t.id == *tab)?;
+    if !project.is_drawn_shape(&model_tab.instance) {
+        return None;
+    }
+    let mut top_z_mm = thickness_mm;
+    let mut bottom_z_mm = 0.0_f64;
+    let mut by = Vec::new();
+    for face in [Face::Top, Face::Bottom] {
+        let Ok(mut view) = project.on_side(face) else {
+            continue;
+        };
+        // Every Profile whose path passes the tab, however deep: with the
+        // tab's top at the face, `crossed_by` reads no depth.
+        let face_mm = model_tab.as_placed(thickness_mm).height_mm;
+        for placed in view.tabs.iter_mut().filter(|t| t.id == *tab) {
+            placed.height_mm = thickness_mm + 1.0;
+        }
+        for op in &view.operations {
+            let Operation::Profile(profile) = op else {
+                continue;
+            };
+            if !profile.enabled || !crossed_by(&view, profile).is_ok_and(|c| c.contains(tab)) {
+                continue;
+            }
+            let Ok(depth_mm) = view
+                .stock
+                .resolve_depth_mm(profile.depth, profile.through_cut_allowance_mm)
+            else {
+                continue;
+            };
+            // What it leaves standing at the tab, mm above its own bed.
+            let left_mm = (thickness_mm - depth_mm).max(face_mm).min(thickness_mm);
+            match face {
+                Face::Top => top_z_mm = top_z_mm.min(left_mm),
+                Face::Bottom => bottom_z_mm = bottom_z_mm.max(thickness_mm - left_mm),
+            }
+            by.push((profile.id.clone(), face));
+        }
+    }
+    Some(Bridge {
+        bottom_z_mm,
+        top_z_mm,
+        by,
+    })
 }
 
 /// The Profile `op` of `project`.

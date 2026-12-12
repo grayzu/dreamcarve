@@ -709,9 +709,27 @@ fn tabs_add_list_and_clear_a_model_tab_as_the_window_does() {
         },
     );
     let path = write_project(&dir, "ball.dcv", &with_shape);
-    // A drawn shape takes one now (twins-and-through capability 232): see
-    // `tabs_on_a_drawn_shape_in_a_two_sided_project`.
+    // A drawn shape takes one now (twins-and-through capability 232), on
+    // an outline it has: see `tabs_on_a_drawn_shape_in_a_two_sided_project`.
     for (args, tab) in [
+        (
+            &[
+                "tabs",
+                "add",
+                "ball.dcv",
+                "frame",
+                "--at",
+                "0,0",
+                "--profile",
+                "1",
+            ][..],
+            dc_project::ModelTab {
+                instance: InstanceId::new("frame"),
+                profile: 1,
+                x_mm: 0.0,
+                ..tab.clone()
+            },
+        ),
         (
             &[
                 "tabs",
@@ -787,6 +805,7 @@ fn the_two_sided_commands_refuse_a_one_sided_project() {
         y_mm: 0.0,
         width_mm: 10.0,
         thickness_mm: 6.0,
+        shape: dc_project::TabShape::Rect,
     })
     .apply(&one)
     .unwrap_err()
@@ -1114,7 +1133,16 @@ fn tabs_on_a_drawn_shape_in_a_two_sided_project() {
     // `--height` is a one-sided tab's; here it is refused.
     let out = run(
         &dir,
-        &["tabs", "place", "plate.dcv", "o1", "--count", "2", "--height", "3"],
+        &[
+            "tabs",
+            "place",
+            "plate.dcv",
+            "o1",
+            "--count",
+            "2",
+            "--height",
+            "3",
+        ],
     );
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains("--thickness"), "{}", stderr(&out));

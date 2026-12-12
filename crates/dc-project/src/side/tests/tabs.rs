@@ -15,15 +15,18 @@ use crate::{
     shape_tab_thickness_mm,
 };
 
-/// The sample's rectangle, `i1`, in 12 mm stock cut from two sides, with
-/// a 3 mm model tab `tab1` on its bottom edge.
+/// The sample's rectangle, `i1`, in 12 mm stock cut from two sides, cut
+/// out by the sample's Profile with no tab request, with a 3 mm model tab
+/// `tab1` on its bottom edge.
 fn drawn_two_sided() -> Project {
     let mut project = sample_project();
     project.stock.thickness_mm = Some(12.0);
     project.stock.sides = Sides::Two {
         flip: Flip::LeftToRight,
     };
-    project.operations.clear();
+    if let Some(Operation::Profile(profile)) = project.operations.first_mut() {
+        profile.tabs = None;
+    }
     project.model_tabs = vec![ModelTab {
         width_mm: 8.0,
         thickness_mm: 3.0,
@@ -170,7 +173,10 @@ fn a_two_sided_file_reads_its_drawn_shapes_profile_tabs_as_its_tabs() {
             .collect::<Vec<_>>(),
         [("tab1", 2.0), ("tab2", 3.0)]
     );
-    assert_eq!(loaded.notes, vec![MigrationNote::TabsMadeTwoSided { count: 2 }]);
+    assert_eq!(
+        loaded.notes,
+        vec![MigrationNote::TabsMadeTwoSided { count: 2 }]
+    );
     let note = loaded.notes[0].to_string();
     assert!(note.contains("2 tabs"), "{note}");
 

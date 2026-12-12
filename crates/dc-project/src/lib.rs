@@ -60,9 +60,10 @@ pub use model::{
     FeatureInstance, FinishDirection, FinishStrategy, Group, Heights, InlayCutOut, InlayOp,
     InlaySurface, LastPass, Lead, MODEL_TAB_THICKNESS_MM, MODEL_TAB_WIDTH_MM, MachineOrigin,
     MachiningOrder, MaleBoard, ModelTab, Operation, OriginXy, OriginZ, ParkXy, PathPoint,
-    PeckRetract, PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project, Side,
-    StartAt, Stock, SurfaceFinishOp, SurfaceOrder, SurfaceRoughOp, TabPlacement, TabShape, TabSpec,
-    Tool, ToolKind, Units, VCarveOp, VCarveStrategy, WallPass, through_cut_depth_mm,
+    PeckRetract, PhotoStrategy, PhotoVCarveOp, PlacedTab, PocketOp, ProfileOp, Project,
+    SHAPE_TAB_THICKNESS_MM, SHAPE_TAB_WIDTH_MM, Side, StartAt, Stock, SurfaceFinishOp,
+    SurfaceOrder, SurfaceRoughOp, TabPlacement, TabShape, TabSpec, Tool, ToolKind, Units, VCarveOp,
+    VCarveStrategy, WallPass, shape_tab_thickness_mm, through_cut_depth_mm,
 };
 pub use model_data::{
     HeightSamples, HeightmapModel, MAX_GAMMA, MAX_SMOOTHING_PX, MIN_GAMMA, MeshBuffers, MeshCounts,

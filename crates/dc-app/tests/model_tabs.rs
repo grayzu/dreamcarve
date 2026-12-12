@@ -117,6 +117,7 @@ fn a_model_tabs_commands_are_each_one_undo_step() {
         y_mm: 5.0,
         width_mm: MODEL_TAB_WIDTH_MM,
         thickness_mm: MODEL_TAB_THICKNESS_MM,
+        shape: dc_project::TabShape::Rect,
     };
     let steps = [
         (Command::AddModelTab(added.clone()), "Add tab"),
@@ -160,7 +161,7 @@ fn a_model_tabs_commands_are_each_one_undo_step() {
 
 /// What a model tab command refuses, by name, changing nothing: a tab
 /// on a hole's edge (a model's tab stands on its outer edge, where the
-/// cut round it is), on a drawn shape, on an outline the model has not,
+/// cut round it is), on an outline the model has not,
 /// in a project with one side, under an id either list has, or with a
 /// number that is no number; and an edit of a tab the project has not.
 #[test]
@@ -174,6 +175,7 @@ fn a_model_tab_on_a_holes_edge_or_off_a_model_is_refused() {
         y_mm: 5.0,
         width_mm: MODEL_TAB_WIDTH_MM,
         thickness_mm: MODEL_TAB_THICKNESS_MM,
+        shape: dc_project::TabShape::Rect,
     };
     // The ball with a hole in it: a square inside its outline.
     let mut holed = project.clone();
@@ -206,9 +208,10 @@ fn a_model_tab_on_a_holes_edge_or_off_a_model_is_refused() {
     Harness::from_project(holed.clone())
         .run(Command::AddModelTab(tab("i1", 0)))
         .unwrap();
-    // A drawn circle is not a model.
-    let error = refused(&project, Command::AddModelTab(tab("i2", 0)));
-    assert!(matches!(&error, CommandError::ModelTab(_)), "{error}");
+    // A drawn circle takes one too (twins-and-through capability 232).
+    Harness::from_project(project.clone())
+        .run(Command::AddModelTab(tab("i2", 0)))
+        .unwrap();
     let error = refused(&project, Command::AddModelTab(tab("i1", 3)));
     assert!(matches!(&error, CommandError::ModelTab(_)), "{error}");
     let error = refused(&project, Command::AddModelTab(tab("nope", 0)));

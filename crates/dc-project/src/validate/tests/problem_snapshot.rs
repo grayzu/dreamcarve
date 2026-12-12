@@ -998,13 +998,6 @@ fn model_samples() -> Vec<Problem> {
         },
         Problem::ModelTabNotOnModel {
             tab: TabId::new("tab1"),
-            why: NotOnModel::Shape {
-                instance: InstanceId::new("i2"),
-                name: "Alignment hole 1".into(),
-            },
-        },
-        Problem::ModelTabNotOnModel {
-            tab: TabId::new("tab1"),
             why: NotOnModel::NoProfile {
                 instance: instance(),
                 profile: 3,
@@ -1057,6 +1050,10 @@ fn model_samples() -> Vec<Problem> {
         Problem::PhotoOnBottomSide {
             operation: op(),
             name: "Portrait".into(),
+        },
+        Problem::TabRequestTwoSided {
+            operation: op(),
+            name: "Cut out".into(),
         },
         Problem::DepthPastStock {
             operation: op(),

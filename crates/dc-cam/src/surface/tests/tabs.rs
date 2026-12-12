@@ -200,6 +200,7 @@ impl Tabbed {
                 y_mm: given.y,
                 width_mm,
                 thickness_mm,
+                shape: dc_project::TabShape::Rect,
             });
             let at_mm = ring.nearest_mm(given);
             let placed = |p: Point| Point::new(p.x + sided.at.x, p.y + sided.at.y);
@@ -1334,6 +1335,7 @@ fn a_tab_that_cannot_stand_is_refused_and_not_cut_away() {
         y_mm: 5.0,
         width_mm: 4.0,
         thickness_mm: 2.0,
+        shape: dc_project::TabShape::Rect,
     });
     let finish = SurfaceFinishOp {
         targets: vec![InstanceId::new("i3")],

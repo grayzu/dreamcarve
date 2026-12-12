@@ -1881,6 +1881,20 @@ pub enum Problem {
         /// Its display name.
         name: String,
     },
+    /// A Profile's tab request in a two-sided project (twins-and-through
+    /// functional spec, capability 234): each side would lay it from its
+    /// own bed and start, so its tabs would not stand at one place both
+    /// sides leave. Its tabs are placed once, as the shape's. Until then
+    /// it is cut as before, and the never-loose check reads it so.
+    #[error(
+        "operation `{name}` (`{operation}`) asks for tabs with a height, which a two-sided project cannot leave from both sides: place them as the shape's tabs (`dreamcarve tabs place <dcv> {operation}`, or Place them in the app), each as thick as the height"
+    )]
+    TabRequestTwoSided {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+    },
     /// A plain depth past the stock and its through-cut allowance
     /// (twins-and-through functional spec, capability 198, S32):
     /// generation would refuse it; it is never clamped or turned into
@@ -2271,13 +2285,6 @@ pub enum NotOnModel {
         /// The missing instance.
         instance: InstanceId,
     },
-    /// Its instance places a shape, not a model.
-    Shape {
-        /// The instance.
-        instance: InstanceId,
-        /// Its display name.
-        name: String,
-    },
     /// Its instance's definition has no such profile.
     NoProfile {
         /// The instance.
@@ -2314,10 +2321,6 @@ impl fmt::Display for NotOnModel {
             Self::NoInstance { instance } => {
                 write!(f, "instance `{instance}`, which does not exist")
             }
-            Self::Shape { instance, name } => write!(
-                f,
-                "`{name}` (`{instance}`), which is a shape and not a model; place a Profile's tab on a shape"
-            ),
             Self::NoProfile {
                 instance,
                 profile,
@@ -2677,7 +2680,7 @@ problem_codes! {
     HeightmapSmoothingRange, HeightmapGammaRange, ModelSourceNotFollowed,
     BottomSideInOneSided, TwoSidedNeedsThickness, ModelOutsideStock,
     PastEdgeNeedsModelEdge, PastEdgeOutOfRange, ModelTabNotOnModel,
-    ModelTabSize, PhotoOnBottomSide,
+    ModelTabSize, PhotoOnBottomSide, TabRequestTwoSided,
     DepthPastStock, DepthShortOfThrough, DepthLeavePastStock, DepthMiddleThrough,
     DepthMiddleOneSided, DepthChoiceRefused, TwinBroken, TwinKindRefused,
     TwinDiffers,
@@ -2718,6 +2721,7 @@ impl Problem {
                 | Self::ModelBelowStock { .. }
                 | Self::ModelSourceNotFollowed { .. }
                 | Self::DepthShortOfThrough { .. }
+                | Self::TabRequestTwoSided { .. }
         );
         if warning {
             Severity::Warning
@@ -3043,14 +3047,17 @@ impl Problem {
                 Some(format!("operations[{operation}].past_edge_mm"))
             }
             Self::ModelTabNotOnModel { tab, why } => Some(match why {
-                NotOnModel::NoInstance { .. }
-                | NotOnModel::Shape { .. }
-                | NotOnModel::Heightmap { .. } => format!("model_tabs[{tab}].instance"),
+                NotOnModel::NoInstance { .. } | NotOnModel::Heightmap { .. } => {
+                    format!("model_tabs[{tab}].instance")
+                }
                 NotOnModel::NoProfile { .. } | NotOnModel::Hole { .. } => {
                     format!("model_tabs[{tab}].profile")
                 }
             }),
             Self::ModelTabSize { tab, field, .. } => Some(format!("model_tabs[{tab}].{field}")),
+            Self::TabRequestTwoSided { operation, .. } => {
+                Some(format!("operations[{operation}].tabs"))
+            }
             Self::PhotoOnBottomSide { operation, .. } => {
                 Some(format!("operations[{operation}].face"))
             }
@@ -3649,6 +3656,16 @@ impl Validator {
                 self.problems.push(Problem::PhotoOnBottomSide {
                     operation: op.id().clone(),
                     name: op.name().to_owned(),
+                });
+            }
+            // A two-sided project's tabs are placed once, on the shape
+            // (twins-and-through capability 234).
+            if let (true, Operation::Profile(profile)) = (two_sided, op)
+                && profile.tabs.is_some()
+            {
+                self.problems.push(Problem::TabRequestTwoSided {
+                    operation: profile.id.clone(),
+                    name: profile.name.clone(),
                 });
             }
             if !tool_ids.contains(op.tool()) {
@@ -6653,12 +6670,13 @@ impl Validator {
         }
     }
 
-    /// A model's tab (two-sided functional spec, capability 163): its
-    /// point a coordinate within the limit and its sizes numbers; and,
-    /// in a two-sided project, on a profile of an instance of a model,
-    /// with a width and a thickness above 0 and a thickness at most the
-    /// stock's. With one side the tab itself is the project's one
-    /// `bottom_side_in_one_sided`.
+    /// A model's tab (two-sided functional spec, capability 163) or a
+    /// drawn shape's (twins-and-through, capability 232): its point a
+    /// coordinate within the limit and its sizes numbers; and, in a
+    /// two-sided project, on a profile of its instance (a model's outer
+    /// edge, any outline of a drawn shape), with a width and a thickness
+    /// above 0 and a thickness at most the stock's. With one side the tab
+    /// itself is the project's one `bottom_side_in_one_sided`.
     fn model_tab(&mut self, p: &Project, tab: &ModelTab) {
         let two_sided = p.stock.sides.is_two();
         let at = format!("model_tabs[{}]", tab.id);
@@ -6671,12 +6689,18 @@ impl Validator {
                 }),
                 // A missing definition is reported for the instance.
                 (Some(_), None) => None,
-                (Some(instance), Some(definition)) if definition.model.is_none() => {
-                    Some(NotOnModel::Shape {
+                // A drawn shape's tab (twins-and-through capability 232)
+                // may stand on any of its outlines, a hole's too, where it
+                // holds the slug.
+                (Some(instance), Some(definition)) if definition.model.is_none() => definition
+                    .profiles
+                    .get(tab.profile)
+                    .is_none()
+                    .then(|| NotOnModel::NoProfile {
                         instance: instance.id.clone(),
-                        name: instance.name.clone(),
-                    })
-                }
+                        profile: tab.profile,
+                        count: definition.profiles.len(),
+                    }),
                 (Some(instance), Some(definition)) => {
                     let heightmap = definition.model.as_ref().is_some_and(|id| {
                         p.models.iter().any(|m| {

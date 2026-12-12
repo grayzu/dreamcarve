@@ -354,7 +354,11 @@ fn a_broken_link_offers_unlink() {
     assert_eq!(fix.actions[0].0, "Unlink");
     let mut h = Harness::from_project(p);
     h.run(fix.actions[0].1.clone()).unwrap();
-    assert!(dc_project::validate(h.app.project()).is_empty());
+    let problems = dc_project::validate(h.app.project());
+    assert!(
+        !problems.iter().any(|p| p.code().starts_with("twin_")),
+        "{problems:?}"
+    );
     // A pair that agrees has nothing to fix.
     let (h, _) = pair(Depth::Mm(5.0));
     assert!(twins::fix(h.app.project(), &strings, &[], get(h.app.project(), "o1")).is_none());

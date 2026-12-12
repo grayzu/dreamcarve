@@ -22,6 +22,7 @@
 
 use serde::{Deserialize, Serialize};
 
+mod tabs;
 mod turn;
 
 pub use turn::{SideError, Turn};

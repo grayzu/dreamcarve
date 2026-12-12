@@ -180,6 +180,7 @@ impl Shape {
                     y_mm: on.y,
                     width_mm,
                     thickness_mm,
+                    shape: dc_project::TabShape::Rect,
                 }
             })
             .collect();

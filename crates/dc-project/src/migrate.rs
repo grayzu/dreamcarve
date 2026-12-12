@@ -37,6 +37,16 @@ pub enum MigrationNote {
         /// Its display name.
         name: String,
     },
+    /// A two-sided file's Profile tabs on drawn shapes, each a height
+    /// above one side's bed (formats 33 and 34 before twins-and-through
+    /// capability 232), are read as the shapes' two-sided tabs: each as
+    /// thick as its height was, centred in the stock's thickness, which
+    /// every Profile of either side leaves (capability 235). [`crate::load`]
+    /// makes this note; no migration step does.
+    TabsMadeTwoSided {
+        /// How many tabs.
+        count: usize,
+    },
 }
 
 impl std::fmt::Display for MigrationNote {
@@ -45,6 +55,11 @@ impl std::fmt::Display for MigrationNote {
             Self::MaleInlayGainsFemale { operation, name } => write!(
                 f,
                 "operations[{operation}] `{name}` was the male of a two-file inlay pair (format 24); one Inlay now cuts both boards, so this file cuts its male on a male board the size of the stock, as before, and also the female on the stock. Run only its male programs (export --board male), or make one project for the pair from the design and set its male_board"
+            ),
+            Self::TabsMadeTwoSided { count } => write!(
+                f,
+                "{count} tab{} on drawn shapes had a height above one side's bed, which a two-sided project cannot leave from both sides: each is now a tab of its shape, as thick as its height was, centred in the stock's thickness, and every Profile of either side leaves it. Check each tab's thickness",
+                if *count == 1 { "" } else { "s" }
             ),
         }
     }

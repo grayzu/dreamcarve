@@ -203,10 +203,13 @@ pub struct TabsArgs {
 pub enum TabsCommand {
     /// Place tabs on the outlines a Profile operation cuts, and save the
     /// project. With neither --count nor --at, places the operation's own
-    /// tab request. Adds to the tabs already there unless --replace.
+    /// tab request. Adds to the tabs already there unless --replace. In a
+    /// two-sided project the tabs are the shapes', each --thickness thick
+    /// about the middle of the stock, which both sides leave.
     Place(TabsPlaceArgs),
-    /// Add a tab to a model in a two-sided project, a bridge of stock
-    /// both sides leave about its edge line, and save the project.
+    /// Add a tab to a model or a drawn shape in a two-sided project, a
+    /// bridge of stock both sides leave about the middle (a model's edge
+    /// line), and save the project.
     Add(TabsAddArgs),
     /// List the project's tabs, and the operations that cut round each,
     /// then a two-sided project's model tabs.
@@ -246,9 +249,13 @@ pub struct TabsPlaceArgs {
     /// Tab width along the outline, mm [default: 8].
     #[arg(long, value_name = "MM")]
     pub width: Option<f64>,
-    /// Tab top above the stock bottom, mm [default: 3].
+    /// Tab top above the stock bottom, mm [default: 3]. One side only.
     #[arg(long, value_name = "MM")]
     pub height: Option<f64>,
+    /// In a two-sided project, the tab's thickness about the middle of
+    /// the stock, mm [default: 3, or a third of thinner stock].
+    #[arg(long, value_name = "MM")]
+    pub thickness: Option<f64>,
     /// Tab cross-section [default: rect].
     #[arg(long, value_enum)]
     pub shape: Option<TabShapeArg>,
@@ -271,23 +278,28 @@ pub struct TabsPlaceArgs {
 pub struct TabsAddArgs {
     /// The project.
     pub dcv: PathBuf,
-    /// The model's shape on the stock: its id (`i1`) or its name.
+    /// The model or drawn shape on the stock: its id (`i1`) or its name.
     pub shape: String,
     /// Where on the outline, as the project file stores it: a point in
-    /// the model's own coordinates, mm; the tab stands at the point of
+    /// the shape's own coordinates, mm; the tab stands at the point of
     /// the outline nearest it: `--at 10,0`.
     #[arg(long, value_name = "X,Y", value_parser = parse_at, allow_hyphen_values = true)]
     pub at: (f64, f64),
-    /// Which of the model's outlines, from 0 [default: 0].
+    /// Which of the shape's outlines, from 0 [default: 0].
     #[arg(long, value_name = "N")]
     pub profile: Option<usize>,
-    /// Width along the outline, mm [default: 10].
+    /// Width along the outline, mm [default: 10 on a model, 8 on a drawn
+    /// shape].
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
     pub width: Option<f64>,
-    /// Thickness, half above the edge line and half below, mm [default:
-    /// 6].
+    /// Thickness, half above the middle (a model's edge line) and half
+    /// below, mm [default: 6 on a model; 3, or a third of thinner stock,
+    /// on a drawn shape].
     #[arg(long, value_name = "MM", allow_negative_numbers = true)]
     pub thickness: Option<f64>,
+    /// A drawn shape's tab cross-section [default: rect].
+    #[arg(long = "shape", value_enum)]
+    pub tab_shape: Option<TabShapeArg>,
 }
 
 /// `--shape` values.

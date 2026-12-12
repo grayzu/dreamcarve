@@ -8,8 +8,8 @@
 //! flags.
 
 pub use dc_cam::placed_tabs::{
-    Placement, Replacement, TabSize, along_outline_mm, crossed_by, freed_parts, off_outline_mm,
-    on_holes, place, place_on_outlines, place_requests, replace, tab_point,
+    Bridge, Placement, Replacement, TabSize, along_outline_mm, bridge, crossed_by, freed_parts,
+    off_outline_mm, on_holes, place, place_on_outlines, place_requests, replace, tab_point,
 };
 use dc_cam::{CamError, Warning};
 use dc_project::{Operation, OperationId, PlacedTab, Project};

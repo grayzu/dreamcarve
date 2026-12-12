@@ -1450,6 +1450,7 @@ pub fn sample_model_tab(id: &str, x_mm: f64, y_mm: f64) -> ModelTab {
         y_mm,
         width_mm: 6.0,
         thickness_mm: 6.0,
+        shape: TabShape::Rect,
     }
 }
 

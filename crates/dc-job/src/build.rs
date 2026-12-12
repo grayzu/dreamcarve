@@ -799,17 +799,54 @@ pub fn project_checks(project: &Project, ops: &[EmitOp]) -> Findings {
         // Validation refuses a stock that cannot be turned over.
         return findings;
     };
-    for (face, view) in &views {
-        let generated: Vec<(&Operation, &Toolpath)> = ops
-            .iter()
-            .filter(|entry| {
-                entry.label == RunLabel::Main && entry.board == Board::Female && entry.face == *face
+    // A drawn shape's two-sided tab is in every view (twins-and-through
+    // capability 233): it is crossed when a Profile of either side
+    // crosses it, and said once.
+    let shared: Vec<&dc_project::TabId> = project
+        .model_tabs
+        .iter()
+        .filter(|tab| project.is_drawn_shape(&tab.instance))
+        .map(|tab| &tab.id)
+        .collect();
+    let tab_warnings: Vec<Vec<Warning>> = views
+        .iter()
+        .map(|(face, view)| placed_tabs::check(view, &main_runs(ops, *face)))
+        .collect();
+    let crossed_somewhere: Vec<dc_project::TabId> = shared
+        .iter()
+        .filter(|id| {
+            tab_warnings.iter().any(|ws| {
+                !ws.iter()
+                    .any(|w| matches!(w, Warning::TabNotCrossed { tab, .. } if tab == **id))
             })
-            .map(|entry| (&entry.op, &entry.toolpath))
-            .collect();
+        })
+        .map(|id| (*id).clone())
+        .collect();
+    let mut said: Vec<(&str, dc_project::TabId)> = Vec::new();
+    for ((face, view), tab_warnings) in views.iter().zip(tab_warnings) {
+        let generated = main_runs(ops, *face);
+        let tab_warnings = tab_warnings.into_iter().filter(|w| {
+            let tab = match w {
+                Warning::TabNotCrossed { tab, .. } | Warning::TabOffOutline { tab, .. } => tab,
+                _ => return true,
+            };
+            if !shared.contains(&tab) {
+                return true;
+            }
+            if matches!(w, Warning::TabNotCrossed { .. }) && crossed_somewhere.contains(tab) {
+                return false;
+            }
+            let key = (w.code().as_str(), tab.clone());
+            if said.contains(&key) {
+                return false;
+            }
+            said.push(key);
+            true
+        });
+        let tab_warnings: Vec<Warning> = tab_warnings.collect();
         let warnings = order::check(view, &generated)
             .into_iter()
-            .chain(placed_tabs::check(view, &generated));
+            .chain(tab_warnings);
         for w in warnings {
             let message = match w.op() {
                 Some(op) => format!("operation `{op}`: {w}"),
@@ -832,6 +869,17 @@ pub fn project_checks(project: &Project, ops: &[EmitOp]) -> Findings {
     held(project, &mut findings);
     glue_up_checks(project, &mut findings);
     findings
+}
+
+/// The main runs of `ops` on the female board cut from `face`, each with
+/// its operation, for the checks that read one side's runs.
+fn main_runs(ops: &[EmitOp], face: Face) -> Vec<(&Operation, &Toolpath)> {
+    ops.iter()
+        .filter(|entry| {
+            entry.label == RunLabel::Main && entry.board == Board::Female && entry.face == face
+        })
+        .map(|entry| (&entry.op, &entry.toolpath))
+        .collect()
 }
 
 /// The code of the warning that a glue-up has nothing after it

@@ -311,6 +311,7 @@ pub fn add_tab_on(
             y_mm: at.at_mm.y,
             width_mm: MODEL_TAB_WIDTH_MM,
             thickness_mm: MODEL_TAB_THICKNESS_MM,
+            shape: dc_project::TabShape::Rect,
         });
     }
     let face = if project.stock.sides.is_two() {

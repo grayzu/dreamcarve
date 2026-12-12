@@ -15,10 +15,13 @@
 //!   (#302), and the enabled Profiles that cut round it.
 //! - `tabs clear <dcv> [<op> | --tab <id>…]` removes tabs.
 //! - `tabs add <dcv> <shape> --at x,y` adds a model's tab in a two-sided
-//!   project (capability 163): `Command::AddModelTab` of the window, made
-//!   by the same function (`dc_job::sides::add_model_tab`), refused in
-//!   its words. `list` lists the model tabs after the Profiles' tabs, and
-//!   `clear` removes them too.
+//!   project (capability 163), or a drawn shape's (twins-and-through
+//!   capability 236): `Command::AddModelTab` of the window, made by the
+//!   same function (`dc_job::sides::add_model_tab`), refused in its
+//!   words. `list` lists them after the Profiles' tabs, a drawn shape's
+//!   with the bridge it leaves, and `clear` removes them too.
+//! - In a two-sided project `tabs place` places the shapes' tabs
+//!   ([`place_two_sided`]): a tab there has a thickness, not a height.
 //!
 //! A command that changes the project first places the tab request of
 //! every enabled Profile, so the file it saves holds placed tabs only, and
@@ -63,13 +66,20 @@ pub fn run(command: &TabsCommand) -> Result<ExitCode, Failure> {
 
 /// The project at `dcv` with every enabled Profile's tab request placed,
 /// printing what placing found, with how many requests it placed and the
-/// ids of the tabs the file already had.
+/// ids of the tabs the file already had. In a two-sided project the
+/// tabs a request places are its shapes' (twins-and-through capability
+/// 236), each as thick as the request's height.
 fn load_placed(dcv: &Path) -> Result<(Project, usize, Vec<TabId>), Failure> {
     let (project, _) = load_project(dcv)?;
     let requests = requests_of(&project);
     let had = project.tabs.iter().map(|t| t.id.clone()).collect();
     let (placed, warnings) = place_requests(&project).map_err(Failure::error)?;
     print_warnings(&warnings);
+    let placed = if placed.stock.sides.is_two() {
+        placed.tabs_made_two_sided().0
+    } else {
+        placed
+    };
     Ok((placed, requests, had))
 }
 
@@ -118,6 +128,14 @@ fn place_command(args: &TabsPlaceArgs) -> Result<(), Failure> {
             )));
         }
     };
+    if raw.stock.sides.is_two() {
+        return place_two_sided(args, &raw, &op, request);
+    }
+    if args.thickness.is_some() {
+        return Err(Failure::usage(
+            "--thickness is a two-sided project's tab: with one side a tab has a --height above the stock bottom",
+        ));
+    }
     // Size, shape and holes belong to the tabs --count or --at places; a
     // request brings its own.
     let generated = args.count.is_some() || args.at.is_some();
@@ -229,6 +247,145 @@ fn place_command(args: &TabsPlaceArgs) -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+/// `tabs place` in a two-sided project (twins-and-through capability
+/// 236): the tabs are the shapes', on the outlines the Profile cuts,
+/// each `--thickness` thick about the middle of the stock (by default
+/// [`dc_project::shape_tab_thickness_mm`]), laid as `--count` or `--at`
+/// lay a Profile's tabs and put on the outline
+/// ([`dc_job::sides::as_shape_tabs`]); with neither, the Profile's own
+/// request, as thick as its height. `--height` is refused: it is a
+/// one-sided tab's.
+fn place_two_sided(
+    args: &TabsPlaceArgs,
+    raw: &Project,
+    op: &OperationId,
+    request: Option<TabSpec>,
+) -> Result<(), Failure> {
+    if args.height.is_some() {
+        return Err(Failure::usage(
+            "--height is a one-sided project's tab: in a two-sided project a tab is the shape's, centred in the stock's thickness; give its --thickness",
+        ));
+    }
+    let generated = args.count.is_some() || args.at.is_some();
+    if !generated
+        && (args.width.is_some()
+            || args.thickness.is_some()
+            || args.shape.is_some()
+            || args.on_holes)
+    {
+        return Err(Failure::usage(
+            "--width, --thickness, --shape and --on-holes need --count or --at",
+        ));
+    }
+    if !generated && args.replace {
+        return Err(Failure::usage("--replace needs --count or --at"));
+    }
+    let (placed, warnings) = place_requests(raw).map_err(Failure::error)?;
+    print_warnings(&warnings);
+    let mut project = placed.tabs_made_two_sided().0;
+    let thickness_mm = args
+        .thickness
+        .unwrap_or_else(|| dc_project::shape_tab_thickness_mm(&project.stock));
+    let size = TabSize {
+        width_mm: args.width.unwrap_or(dc_project::SHAPE_TAB_WIDTH_MM),
+        height_mm: thickness_mm,
+        shape: args.shape.map_or(TabShape::Rect, Into::into),
+    };
+    let targets: Vec<dc_project::InstanceId> =
+        match project.operations.iter().find(|o| o.id() == op) {
+            Some(Operation::Profile(p)) => p.targets.clone(),
+            _ => Vec::new(),
+        };
+    let mut removed = Vec::new();
+    if args.replace {
+        let (gone, kept): (Vec<ModelTab>, Vec<ModelTab>) = project
+            .model_tabs
+            .drain(..)
+            .partition(|t| targets.contains(&t.instance) && raw.is_drawn_shape(&t.instance));
+        project.model_tabs = kept;
+        removed = gone;
+    }
+    let (placement, thickness_mm) = match (&args.at, args.count) {
+        (Some(at_mm), _) => (
+            place_on_outlines(&project, op, at_mm, size, args.on_holes),
+            thickness_mm,
+        ),
+        (None, Some(count)) => (
+            place(
+                &project,
+                op,
+                &TabSpec {
+                    placement: TabPlacement::Count { count },
+                    width_mm: size.width_mm,
+                    height_mm: thickness_mm,
+                    shape: size.shape,
+                    on_holes: args.on_holes,
+                    avoid_corners: !args.allow_corners,
+                },
+            ),
+            thickness_mm,
+        ),
+        (None, None) => {
+            let Some(spec) = request else {
+                return Err(Failure::usage(format!(
+                    "operation `{op}` has no tab request to place; give --count or --at"
+                )));
+            };
+            // An enabled Profile's request is placed above; a disabled
+            // one's only when asked for by name.
+            let mut asked = None;
+            if let Some(Operation::Profile(p)) =
+                project.operations.iter_mut().find(|o| o.id() == op)
+                && p.tabs.take().is_some()
+            {
+                asked = Some(spec.clone());
+            }
+            match asked {
+                Some(spec) => (place(&project, op, &spec), spec.height_mm),
+                None => (Ok(Placement::default()), spec.height_mm),
+            }
+        }
+    };
+    let placement = placement.map_err(Failure::error)?;
+    print_warnings(&placement.warnings);
+    let new = dc_job::sides::as_shape_tabs(&project, &placement.tabs, thickness_mm);
+    project.model_tabs.extend(new.iter().cloned());
+    for tab in &removed {
+        outln!("Removed {}", describe_shape_tab(raw, tab))?;
+    }
+    for tab in &new {
+        outln!("Placed {}", describe_shape_tab(&project, tab))?;
+    }
+    save(&args.dcv, &project)?;
+    outln!(
+        "{} tab(s) placed; {} saved with {} tab(s).",
+        new.len(),
+        args.dcv.display(),
+        project.tab_ids().count()
+    )?;
+    Ok(())
+}
+
+/// One two-sided tab of a drawn shape as `place` shows it.
+fn describe_shape_tab(project: &Project, tab: &ModelTab) -> String {
+    let name = project
+        .instances
+        .iter()
+        .find(|i| i.id == tab.instance)
+        .map_or("?", |i| i.name.as_str());
+    format!(
+        "`{}` on `{name}` (instance `{}`, profile {}) at {}, {}: {} mm wide, {} mm thick about the middle of the stock, {}",
+        tab.id,
+        tab.instance,
+        tab.profile,
+        mm(tab.x_mm),
+        mm(tab.y_mm),
+        mm(tab.width_mm),
+        mm(tab.thickness_mm),
+        shape_name(tab.shape)
+    )
 }
 
 /// Warns `tab_on_hole` once for each of `new` that an enabled Profile of
@@ -474,8 +631,17 @@ fn print_table<const N: usize>(header: [String; N], rows: &[[String; N]]) -> Res
 
 /// The model tabs of a two-sided project, as the file holds them: each
 /// on an instance's outline `profile`, at a point in the model's own
-/// coordinates, with its width and thickness.
+/// coordinates, with its width and thickness. With a drawn shape's among
+/// them (twins-and-through capability 236), each also with its shape and
+/// the bridge it leaves once both sides are cut ([`dc_job::tabs::bridge`]).
 fn list_model_tabs(project: &Project) -> Result<(), Failure> {
+    if project
+        .model_tabs
+        .iter()
+        .any(|tab| project.is_drawn_shape(&tab.instance))
+    {
+        return list_two_sided_tabs(project);
+    }
     outln!("Model tabs:")?;
     let header = [
         "ID",
@@ -505,7 +671,48 @@ fn list_model_tabs(project: &Project) -> Result<(), Failure> {
     print_table(header, &rows)
 }
 
-/// `tabs add`: a model's tab, as the Tab tool on a model places it.
+/// The two-sided tabs of a project some of whose are a drawn shape's:
+/// the model tabs' columns, then the shape and the bridge each leaves
+/// (`-` for a model's, which the surfaces leave about its edge line).
+fn list_two_sided_tabs(project: &Project) -> Result<(), Failure> {
+    outln!("Two-sided tabs:")?;
+    let header = [
+        "ID",
+        "INSTANCE",
+        "PROFILE",
+        "X_MM",
+        "Y_MM",
+        "WIDTH_MM",
+        "THICKNESS_MM",
+        "SHAPE",
+        "BRIDGE_MM",
+    ]
+    .map(str::to_owned);
+    let rows: Vec<[String; 9]> = project
+        .model_tabs
+        .iter()
+        .map(|tab| {
+            [
+                tab.id.to_string(),
+                tab.instance.to_string(),
+                tab.profile.to_string(),
+                mm(tab.x_mm),
+                mm(tab.y_mm),
+                mm(tab.width_mm),
+                mm(tab.thickness_mm),
+                shape_name(tab.shape).to_owned(),
+                dc_job::tabs::bridge(project, &tab.id)
+                    .map_or_else(|| "-".to_owned(), |b| mm(b.thickness_mm())),
+            ]
+        })
+        .collect();
+    print_table(header, &rows)
+}
+
+/// `tabs add`: a model's tab, as the Tab tool on a model places it, or
+/// a drawn shape's in a two-sided project (twins-and-through capability
+/// 236), 8 mm wide and [`dc_project::shape_tab_thickness_mm`] thick
+/// unless told.
 fn add_model_tab(args: &TabsAddArgs) -> Result<(), Failure> {
     let (project, _, _) = load_placed(&args.dcv)?;
     let instance = project
@@ -530,19 +737,30 @@ fn add_model_tab(args: &TabsAddArgs) -> Result<(), Failure> {
                 args.shape
             ))
         })?;
+    let drawn = project.is_drawn_shape(&instance.id);
+    let (width_mm, thickness_mm) = if drawn {
+        (
+            dc_project::SHAPE_TAB_WIDTH_MM,
+            dc_project::shape_tab_thickness_mm(&project.stock),
+        )
+    } else {
+        (MODEL_TAB_WIDTH_MM, MODEL_TAB_THICKNESS_MM)
+    };
     let tab = ModelTab {
         id: dc_job::sides::next_tab_id(&project),
         instance: instance.id.clone(),
         profile: args.profile.unwrap_or(0),
         x_mm: args.at.0,
         y_mm: args.at.1,
-        width_mm: args.width.unwrap_or(MODEL_TAB_WIDTH_MM),
-        thickness_mm: args.thickness.unwrap_or(MODEL_TAB_THICKNESS_MM),
+        width_mm: args.width.unwrap_or(width_mm),
+        thickness_mm: args.thickness.unwrap_or(thickness_mm),
+        shape: args.tab_shape.map_or(TabShape::Rect, Into::into),
     };
     let next = dc_job::sides::add_model_tab(&project, &tab).map_err(Failure::error)?;
     save(&args.dcv, &next)?;
     outln!(
-        "Added model tab `{}` on `{}` (instance `{}`, profile {}) at {}, {}: {} mm wide, {} mm thick; {} saved with {} model tab(s).",
+        "Added {} tab `{}` on `{}` (instance `{}`, profile {}) at {}, {}: {} mm wide, {} mm thick; {} saved with {} model tab(s).",
+        if drawn { "two-sided" } else { "model" },
         tab.id,
         instance.name,
         tab.instance,
@@ -583,6 +801,22 @@ fn clear(dcv: &Path, op: Option<&str>, ids: &[String]) -> Result<(), Failure> {
         };
         let crossed = crossed_by(&project, &profile).map_err(Failure::error)?;
         project.tabs.retain(|t| !crossed.contains(&t.id));
+        // A drawn shape's two-sided tabs, which every Profile that cuts
+        // its outline leaves (twins-and-through capability 233).
+        if project.stock.sides.is_two() {
+            let drawn: Vec<bool> = project
+                .model_tabs
+                .iter()
+                .map(|t| project.is_drawn_shape(&t.instance))
+                .collect();
+            let mut k = 0;
+            project.model_tabs.retain(|t| {
+                let gone =
+                    drawn.get(k).copied().unwrap_or(false) && profile.targets.contains(&t.instance);
+                k += 1;
+                !gone
+            });
+        }
     } else if !ids.is_empty() {
         if let Some(missing) = ids
             .iter()

@@ -20,7 +20,10 @@
     clippy::unwrap_used,
     clippy::indexing_slicing,
     clippy::float_cmp,
-    reason = "test code reports failure by panicking"
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "test code reports failure by panicking; a sampler's step counts are small"
 )]
 
 mod common;
@@ -33,8 +36,8 @@ use dc_job::{Program, ProgramSplit};
 use dc_project::test_support::sample_project;
 use dc_project::{
     DefinitionId, Depth, Face, FeatureDefinition, FeatureInstance, Flip, InstanceId, ModelTab,
-    Operation, OperationId, PlacedTab, PocketOp, PostProcessorRef, ProfileOp, Project, Side,
-    Sides, Stock, TabId, TabPlacement, TabShape, TabSpec, Turn,
+    Operation, OperationId, PlacedTab, PocketOp, PostProcessorRef, ProfileOp, Project, Side, Sides,
+    Stock, TabId, TabPlacement, TabShape, TabSpec, Turn,
 };
 
 use common::DATE;
@@ -152,10 +155,7 @@ fn parts() -> Vec<Part> {
         along: (1.0, 0.0),
         away: (0.0, 1.0),
     });
-    let small = edge_middles(0, 16.0, 12.0)
-        .into_iter()
-        .step_by(2)
-        .collect();
+    let small = edge_middles(0, 16.0, 12.0).into_iter().step_by(2).collect();
     vec![
         Part {
             id: "i1",
@@ -277,7 +277,11 @@ fn programs(project: &Project, post: &str) -> Vec<Program> {
         "{post}: {:?}",
         built.findings.errors
     );
-    for code in ["tab_not_crossed", "part_on_one_tab", "tab_request_two_sided"] {
+    for code in [
+        "tab_not_crossed",
+        "part_on_one_tab",
+        "tab_request_two_sided",
+    ] {
         assert!(
             !built
                 .findings
@@ -294,8 +298,17 @@ fn programs(project: &Project, post: &str) -> Vec<Program> {
 
 // ── The sampler ──
 
-/// A move of the cutter's tip, in project space, mm.
+/// A move of the cutter's tip, mm, in the frame of the side that cuts
+/// it: the stock as that side's machine has it, Z up from its bed.
 type Segment = [Point3; 2];
+
+/// One program's moves, with the turn that takes a point of project
+/// space into its frame (`None` for the top side, whose frame is project
+/// space). The cutter comes down from above in its own frame.
+struct Cuts {
+    turn: Option<Turn>,
+    segments: Vec<Segment>,
+}
 
 /// The centre of an arc of `mv`, machine XY: its start plus I and J, or
 /// for an R arc the centre on the chord's right for G2 and its left for
@@ -317,28 +330,22 @@ fn arc_centre(mv: &MachineMove, from: Point, to: Point) -> Point {
     )
 }
 
-/// Every move of `program` as straight pieces of the tip's path in
-/// project space: arcs split into chords of at most 0.05 mm of arc, the
-/// bottom side's brought back through `Turn`.
-fn segments(project: &Project, program: &Program) -> Vec<Segment> {
+/// Every move of `program` as straight pieces of the tip's path in its
+/// side's frame: arcs split into chords of at most 0.05 mm of arc. A
+/// point of the stock is taken into the bottom side's frame by `Turn`,
+/// the one mirror, and never by a formula of this test's.
+fn cuts(project: &Project, program: &Program) -> Cuts {
     let resolved = project.post_processor.resolve().expect("bundled");
     let transform = MachineTransform::new(project, &resolved).expect("a transform");
     let model = dc_gcode::CycleModel::of(&resolved);
     let moves = dc_gcode::parse_motion_with(&program.text, &model).expect("the program parses");
-    let turn = Turn::of(project).expect("two sides");
-    let place = |p: Point3, mv: &MachineMove| {
-        let view = transform.to_project(p, mv.units);
-        if program.face == Some(Face::Bottom) {
-            turn.point3(view)
-        } else {
-            view
-        }
-    };
+    let turn = (program.face == Some(Face::Bottom)).then(|| Turn::of(project).expect("two sides"));
+    let place = |p: Point3, mv: &MachineMove| transform.to_project(p, mv.units);
     let mut out = Vec::new();
     for mv in &moves {
-        let (Some(fx), Some(fy), Some(fz), Some(tx), Some(ty), Some(tz)) = (
-            mv.from.x, mv.from.y, mv.from.z, mv.to.x, mv.to.y, mv.to.z,
-        ) else {
+        let (Some(fx), Some(fy), Some(fz), Some(tx), Some(ty), Some(tz)) =
+            (mv.from.x, mv.from.y, mv.from.z, mv.to.x, mv.to.y, mv.to.z)
+        else {
             continue;
         };
         match mv.kind {
@@ -377,14 +384,26 @@ fn segments(project: &Project, program: &Program) -> Vec<Segment> {
             }
         }
     }
-    out
+    Cuts {
+        turn,
+        segments: out,
+    }
 }
 
-/// Whether a flat end mill of `radius_mm` moving along any of `cuts`
-/// takes away the stock at `p`: its tip goes no higher than `p` within
-/// its radius of `p` in plan.
-fn removed(cuts: &[Segment], radius_mm: f64, p: Point3) -> bool {
-    cuts.iter().any(|[a, b]| {
+/// Whether a flat end mill of `radius_mm` moving along any move of any
+/// of `programs` takes away the stock at `at`, a point of project space:
+/// in that program's frame its tip goes no higher than the point within
+/// its radius of it in plan.
+fn removed(programs: &[Cuts], radius_mm: f64, at: Point3) -> bool {
+    programs.iter().any(|program| {
+        let p = program.turn.map_or(at, |turn| turn.point3(at));
+        swept(&program.segments, radius_mm, p)
+    })
+}
+
+/// Whether the cutter along `segments` comes down to `p`, in their frame.
+fn swept(segments: &[Segment], radius_mm: f64, p: Point3) -> bool {
+    segments.iter().any(|[a, b]| {
         let (t0, t1) = if (b.z - a.z).abs() < 1e-12 {
             if a.z <= p.z { (0.0, 1.0) } else { return false }
         } else {
@@ -429,17 +448,19 @@ fn about_the_middle(project: &Project) -> Left {
     }
 }
 
-/// Asks the moves of `written`, `project`'s programs, at every tab of
-/// every part: across the tab's width along the tool path, between
-/// `left`'s heights, nothing is taken away; just above its top, and just
-/// below its bottom when that is above the bed, the cut has gone; and a
-/// little beyond its width, at mid-stock, too.
-fn assert_tabs_left(project: &Project, written: &[Program], left: Left, what: &str) {
-    let cuts: Vec<Segment> = written
+/// What the moves of `written`, `project`'s programs, leave wrong at the
+/// tabs, in words: at every tab of every part, across the tab's width
+/// along the tool path and between `left`'s heights, nothing may be
+/// taken away; just above its top, and just below its bottom when that
+/// is above the bed, the cut must have gone; and a little beyond its
+/// width, at mid-stock, too. Empty when every tab is as asked.
+fn misses(project: &Project, written: &[Program], left: Left) -> Vec<String> {
+    let cuts: Vec<Cuts> = written
         .iter()
-        .flat_map(|program| segments(project, program))
+        .map(|program| cuts(project, program))
         .collect();
     let radius_mm = project.tools[0].diameter_mm / 2.0;
+    let mut missed = Vec::new();
     for part in parts() {
         for tab in &part.tabs {
             let foot = Point::new(part.at.0 + tab.at.0, part.at.1 + tab.at.1);
@@ -450,41 +471,38 @@ fn assert_tabs_left(project: &Project, written: &[Program], left: Left, what: &s
             let at = |s: f64, z: f64| {
                 Point3::new(centre.x + tab.along.0 * s, centre.y + tab.along.1 * s, z)
             };
+            let name = format!("{} tab at {:?}", part.id, tab.at);
             let half = WIDTH_MM / 2.0;
             for s in [-half + 0.05, -half / 2.0, 0.0, half / 2.0, half - 0.05] {
                 for z in [left.bottom_mm + 0.02, T_MM / 2.0, left.top_mm - 0.02] {
-                    assert!(
-                        !removed(&cuts, radius_mm, at(s, z)),
-                        "{what}: {} tab at {:?} is cut away at {s} mm along it, {z} mm up",
-                        part.id,
-                        tab.at
-                    );
+                    if removed(&cuts, radius_mm, at(s, z)) {
+                        missed.push(format!("{name} is cut away at {s} mm along it, {z} mm up"));
+                    }
                 }
             }
-            assert!(
-                removed(&cuts, radius_mm, at(0.0, left.top_mm + THICKER_MM)),
-                "{what}: {} tab at {:?} is left thicker than asked above",
-                part.id,
-                tab.at
-            );
-            if left.bottom_mm > 0.0 {
-                assert!(
-                    removed(&cuts, radius_mm, at(0.0, left.bottom_mm - THICKER_MM)),
-                    "{what}: {} tab at {:?} is left thicker than asked below",
-                    part.id,
-                    tab.at
-                );
+            if !removed(&cuts, radius_mm, at(0.0, left.top_mm + THICKER_MM)) {
+                missed.push(format!("{name} is left thicker than asked above"));
+            }
+            if left.bottom_mm > 0.0
+                && !removed(&cuts, radius_mm, at(0.0, left.bottom_mm - THICKER_MM))
+            {
+                missed.push(format!("{name} is left thicker than asked below"));
             }
             for s in [-half - LONGER_MM, half + LONGER_MM] {
-                assert!(
-                    removed(&cuts, radius_mm, at(s, T_MM / 2.0)),
-                    "{what}: {} tab at {:?} is left longer than asked",
-                    part.id,
-                    tab.at
-                );
+                if !removed(&cuts, radius_mm, at(s, T_MM / 2.0)) {
+                    missed.push(format!("{name} is left longer than asked"));
+                }
             }
         }
     }
+    missed
+}
+
+/// Every tab of `project` as `left` says, read from `written` alone
+/// ([`misses`]).
+fn assert_tabs_left(project: &Project, written: &[Program], left: Left, what: &str) {
+    let missed = misses(project, written, left);
+    assert!(missed.is_empty(), "{what}: {missed:#?}");
 }
 
 // ── Acceptance 257 ──
@@ -699,36 +717,52 @@ fn with_no_tab_every_export_path_refuses() {
 }
 
 /// Sabotage: a bottom side that cut as if the tabs were not there is
-/// refused by the emitter, which holds every move to the tabs it reads
-/// from the project itself; and the never-loose check, asked of the
-/// same project with the bottom view's tabs gone, finds the parts loose.
+/// caught by the sampler the tests above read the programs with. The
+/// bottom's runs are made from the project with its tabs gone; the
+/// emitter, given the project as it is, writes them (it holds no move
+/// to a tab: the tabs are generation's to leave, and the never-loose
+/// check reads the project), and the sampler finds each tab cut through
+/// from below. The honest programs pass it.
 #[test]
-fn a_bottom_side_that_ignores_the_tabs_is_refused() {
+fn a_bottom_side_that_ignores_the_tabs_is_caught() {
     let project = twins(Flip::LeftToRight);
     let mut blind = project.clone();
     blind.model_tabs.clear();
-    let generated: Vec<dc_job::EmitOp> = project
-        .operations
+    let runs = |bottom_from: &Project| -> Vec<dc_job::EmitOp> {
+        project
+            .operations
+            .iter()
+            .flat_map(|o| {
+                let from = if o.face() == Face::Bottom {
+                    bottom_from
+                } else {
+                    &project
+                };
+                dc_job::generate_operation(from, o.id()).runs
+            })
+            .collect()
+    };
+    let written = |bottom_from: &Project| -> Vec<Program> {
+        dc_gcode::emit_programs(
+            &project,
+            &runs(bottom_from),
+            ProgramSplit::ProjectDefault,
+            DATE,
+        )
+        .expect("written")
+        .0
+    };
+    let honest = misses(&project, &written(&project), about_the_middle(&project));
+    assert_eq!(honest, Vec::<String>::new());
+    let sabotaged = misses(&project, &written(&blind), about_the_middle(&project));
+    let below = sabotaged
         .iter()
-        .flat_map(|o| {
-            let from = if o.face() == Face::Bottom { &blind } else { &project };
-            dc_job::generate_operation(from, o.id()).runs
-        })
-        .collect();
-    let emitted = dc_gcode::emit_programs(&project, &generated, ProgramSplit::ProjectDefault, DATE);
-    assert!(emitted.is_err(), "the bottom's cut through the tabs was written");
+        .filter(|m| m.contains("cut away") && m.contains("4.52 mm up"))
+        .count();
+    assert_eq!(below, 11 * 5, "every tab, from below: {sabotaged:#?}");
 
-    // The same runs from the project as it is are written.
-    let honest: Vec<dc_job::EmitOp> = project
-        .operations
-        .iter()
-        .flat_map(|o| dc_job::generate_operation(&project, o.id()).runs)
-        .collect();
-    assert!(
-        dc_gcode::emit_programs(&project, &honest, ProgramSplit::ProjectDefault, DATE).is_ok()
-    );
-
-    // Each view holds the tabs at their face as that side sees it.
+    // Each view holds the tabs at their face as that side sees it, which
+    // is what generation leaves.
     for face in [Face::Top, Face::Bottom] {
         let view = project.on_side(face).unwrap();
         let tab = view
@@ -750,9 +784,8 @@ fn a_bottom_side_that_ignores_the_tabs_is_refused() {
 fn add_evenly_on_a_drawn_shape_lays_them_on_its_profiles_path() {
     let mut project = twins(Flip::LeftToRight);
     project.model_tabs.clear();
-    let made =
-        dc_job::sides::model_tabs_evenly(&project, &InstanceId::new("i1"), 4, WIDTH_MM, 3.0)
-            .unwrap();
+    let made = dc_job::sides::model_tabs_evenly(&project, &InstanceId::new("i1"), 4, WIDTH_MM, 3.0)
+        .unwrap();
     assert_eq!(made.len(), 4);
     let mut asked = project.clone();
     asked.operations.truncate(1);
@@ -831,8 +864,9 @@ fn two_to_one_to_two_gives_the_same_tabs() {
     assert_eq!(two.model_tabs, project.model_tabs);
 }
 
-/// One → two places a Profile's tab request and makes every Profile tab
-/// on a drawn shape the shape's, Height becoming Thickness.
+/// One → two makes every Profile tab on a drawn shape the shape's,
+/// Height becoming Thickness, and keeps a Profile's tab request, which
+/// validation then says is to be placed.
 #[test]
 fn one_to_two_makes_the_shapes_tabs_of_heights_and_requests() {
     let mut one = drawn(Flip::LeftToRight);
@@ -868,26 +902,19 @@ fn one_to_two_makes_the_shapes_tabs_of_heights_and_requests() {
     )
     .unwrap();
     assert!(two.tabs.is_empty(), "{:?}", two.tabs);
-    let Operation::Profile(cut) = &two.operations[0] else {
-        panic!("a Profile");
+    assert_eq!(two.operations, one.operations, "the request is kept");
+    assert!(
+        dc_project::validate(&two)
+            .iter()
+            .any(|p| p.code() == "tab_request_two_sided")
+    );
+    let [mine] = two.model_tabs.as_slice() else {
+        panic!("{:?}", two.model_tabs);
     };
-    assert_eq!(cut.tabs, None, "the request is placed");
-    let mine = two
-        .model_tabs
-        .iter()
-        .find(|t| t.id.as_str() == "tab40")
-        .unwrap();
+    assert_eq!(mine.id.as_str(), "tab40");
     assert_eq!((mine.width_mm, mine.thickness_mm), (5.0, 4.0));
-    let requested: Vec<&ModelTab> = two
-        .model_tabs
-        .iter()
-        .filter(|t| t.id.as_str() != "tab40")
-        .collect();
-    assert!(!requested.is_empty());
-    for tab in requested {
-        assert_eq!((tab.width_mm, tab.thickness_mm), (6.0, 2.5));
-        assert_eq!(tab.shape, TabShape::Smooth);
-    }
+    let back = dc_job::sides::set_sides(&two, Sides::One).unwrap();
+    assert_eq!(back, one, "and one side again is the project it was");
 }
 
 /// A two-sided file written before this change, whose drawn shape's
@@ -917,16 +944,16 @@ fn a_two_sided_file_with_height_tabs_loads_as_the_shapes_tabs() {
     let text = dc_project::save(&legacy).unwrap();
     let loaded = dc_project::load(text.as_bytes()).unwrap();
     assert!(loaded.project.tabs.is_empty());
-    assert_eq!(loaded.project.model_tabs, twins(Flip::LeftToRight).model_tabs);
+    assert_eq!(
+        loaded.project.model_tabs,
+        twins(Flip::LeftToRight).model_tabs
+    );
     assert!(
-        loaded
-            .notes
-            .iter()
-            .any(|n| matches!(n, dc_project::MigrationNote::TabsMadeTwoSided { count: c } if *c == count)),
+        loaded.notes.iter().any(
+            |n| matches!(n, dc_project::MigrationNote::TabsMadeTwoSided { count: c } if *c == count)
+        ),
         "{:?}",
         loaded.notes
     );
-    for post in ["grbl"] {
-        programs(&loaded.project, post);
-    }
+    programs(&loaded.project, "grbl");
 }

@@ -1527,6 +1527,7 @@ fn tabbed_ball(flip: Flip) -> (Project, Cut) {
             y_mm: at.y,
             width_mm: BALL_TAB_MM.0,
             thickness_mm: BALL_TAB_MM.1,
+            shape: dc_project::TabShape::Rect,
         })
         .collect();
     let findings = dc_job::validation(&project);

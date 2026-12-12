@@ -553,10 +553,11 @@ their tabs, Height and all, byte for byte.
      formats are unreleased; such a tab never did what the window
      showed; this keeps the bridge the user typed, centred where both
      sides leave it, and the result is checked as any tab is.
-     - **One → Two** converts the same way, a Profile's request placed
-     first. **Two → One** turns each drawn shape's tab back into a top
-     Profile tab, its Height its Thickness, so two → one → two gives the
-     same tabs. A model's tabs still refuse the switch (155). A Profile
+     - **One → Two** converts the same way; a Profile's request is kept,
+     with its warning and *Place them*, so one → two → one gives the
+     project back to the byte. **Two → One** turns each drawn shape's
+     tab back into a top Profile tab, its Height its Thickness, so two →
+     one → two gives the same tabs. A model's tabs still refuse the switch (155). A Profile
      tab on a model is not changed.
 236. **The command line.** `tabs add <dcv> <shape> --at X,Y [--profile
      N] [--width W] [--thickness T] [--shape rect|smooth]` adds one to

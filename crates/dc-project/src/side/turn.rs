@@ -413,6 +413,15 @@ impl Project {
     /// are in both views. The stock keeps its sides, which the edge line
     /// reads. A view is never saved.
     ///
+    /// A model tab on a drawn shape (twins-and-through capabilities 232
+    /// and 233) is also in each view as a Profile tab of the view's top
+    /// side ([`crate::ModelTab::as_placed`]), its top the tab's top face
+    /// as that side sees it: so every Profile of either side rises over
+    /// it, and every reader of a side (generation, the safety pass, the
+    /// never-loose check, the preview and the simulation) holds it, from
+    /// this one place. Not while the thickness is unset, when nothing is
+    /// cut.
+    ///
     /// A project with one side is its own top view, unchanged.
     ///
     /// # Errors
@@ -426,6 +435,15 @@ impl Project {
         // `turned` has made the bottom's operations the top's.
         view.operations.retain(|op| op.face() == Face::Top);
         view.tabs.retain(|tab| tab.face == Face::Top);
+        if let (true, Some(thickness_mm)) = (self.stock.sides.is_two(), self.stock.thickness_mm) {
+            let drawn: Vec<_> = self
+                .model_tabs
+                .iter()
+                .filter(|tab| self.is_drawn_shape(&tab.instance))
+                .map(|tab| tab.as_placed(thickness_mm))
+                .collect();
+            view.tabs.extend(drawn);
+        }
         Ok(view)
     }
 }

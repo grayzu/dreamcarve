@@ -16,7 +16,8 @@ use dc_geometry::{GeometryError, Polyline, Transform};
 use dc_project::Depth;
 use dc_project::{
     DefinitionId, Face, FeatureDefinition, FeatureInstance, Flip, Group, GroupId, InstanceId,
-    ModelShape, ModelTab, Operation, OperationId, Project, Shape, Sides, TabId, ToolId, ToolKind,
+    ModelShape, ModelTab, Operation, OperationId, PlacedTab, Project, Shape, Sides, TabId,
+    TabShape, ToolId, ToolKind,
 };
 
 use crate::error::JobError;
@@ -151,14 +152,9 @@ impl std::fmt::Display for KeepsTwoSides {
 /// [`SideEditError::ModelTab`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelTabRefusal {
-    /// The project is cut from one side, where a model has no tabs of its
+    /// The project is cut from one side, where a part has no tabs of its
     /// own: a Profile's tabs hold it.
     OneSided,
-    /// The instance places a drawn shape, not a model.
-    NotAModel {
-        /// The instance's name.
-        name: String,
-    },
     /// The instance's definition has no such outline.
     NoOutline {
         /// The instance's name.
@@ -198,11 +194,7 @@ impl std::fmt::Display for ModelTabRefusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::OneSided => f.write_str(
-                "a model's tab is for a project cut from two sides: set Sides to Two on the Stock step, or give the Profile that cuts the part out tabs",
-            ),
-            Self::NotAModel { name } => write!(
-                f,
-                "“{name}” is a drawn shape, not a model: its tabs are a Profile's"
+                "this tab is for a project cut from two sides: set Sides to Two on the Stock step, or give the Profile that cuts the part out tabs",
             ),
             Self::NoOutline { name, profile } => {
                 write!(f, "“{name}” has no outline {profile}")
@@ -233,7 +225,8 @@ impl std::fmt::Display for ModelTabRefusal {
 /// What keeps `project` two-sided, when something does (capability 155):
 /// an operation on the bottom side or with a *Past the edge line* that
 /// is not 0, then a Profile's tab on the bottom side, then a tab on a
-/// model.
+/// model. A drawn shape's tab does not: it turns back into a Profile's
+/// ([`set_sides`]).
 #[must_use]
 pub fn keeps_two_sides(project: &Project) -> Option<KeepsTwoSides> {
     let operation = project.operations.iter().find_map(|op| {
@@ -256,11 +249,30 @@ pub fn keeps_two_sides(project: &Project) -> Option<KeepsTwoSides> {
                 .any(|tab| tab.face == Face::Bottom)
                 .then_some(KeepsTwoSides::BottomTab)
         })
-        .or_else(|| (!project.model_tabs.is_empty()).then_some(KeepsTwoSides::ModelTab))
+        .or_else(|| {
+            // A drawn shape's tab turns back into a Profile's
+            // (twins-and-through capability 235); a model's has no
+            // meaning with one side.
+            project
+                .model_tabs
+                .iter()
+                .any(|tab| !project.is_drawn_shape(&tab.instance))
+                .then_some(KeepsTwoSides::ModelTab)
+        })
 }
 
 /// `project` cut from `sides` (capability 155): one side, or two and how
 /// the stock is turned over.
+///
+/// The tabs of drawn shapes follow (twins-and-through capability 235,
+/// the maintainer's decision of 2026-12-13). Turned to two sides, each
+/// Profile tab on a drawn shape becomes the shape's two-sided tab, as
+/// thick as its height ([`Project::tabs_made_two_sided`]); a Profile's
+/// tab request is kept as it is, and validation says so
+/// (`tab_request_two_sided`, with *Place them*), so turning back gives
+/// the project as it was. Turned back to one side, each becomes a top
+/// Profile tab as high as it is thick ([`Project::tabs_made_one_sided`]).
+/// A change of the flip alone changes no tab.
 ///
 /// # Errors
 ///
@@ -276,7 +288,13 @@ pub fn set_sides(project: &Project, sides: Sides) -> Result<Project, SideEditErr
     {
         return Err(SideEditError::KeepsTwoSides(kept));
     }
-    let mut next = project.clone();
+    let mut next = if sides.is_one() {
+        project.tabs_made_one_sided().0
+    } else if project.stock.sides.is_one() {
+        project.tabs_made_two_sided().0
+    } else {
+        project.clone()
+    };
     next.stock.sides = sides;
     Ok(next)
 }
@@ -366,17 +384,19 @@ pub fn next_tab_id(project: &Project) -> TabId {
 
 /// Whether `tab` can be stored in `project`: its numbers finite, the
 /// project cut from two sides, and the tab on the outer edge of an
-/// instance of a model. Its sizes are checked as numbers only: a width
-/// or a thickness that is no size, or a thickness above the stock's, is
-/// stored and said by validation's `model_tab_size`.
+/// instance of a model, or on any outline of a drawn shape, a hole's
+/// edge too (twins-and-through capability 232). Its sizes are checked as
+/// numbers only: a width or a thickness that is no size, or a thickness
+/// above the stock's, is stored and said by validation's
+/// `model_tab_size`.
 ///
 /// # Errors
 ///
 /// [`SideEditError::InvalidValue`] for a number that is not finite;
 /// [`SideEditError::UnknownInstance`] and
 /// [`SideEditError::UnknownDefinition`] for what the project has not;
-/// [`SideEditError::ModelTab`] for a one-sided project, a drawn shape,
-/// an outline the model has not, or the edge of a hole.
+/// [`SideEditError::ModelTab`] for a one-sided project, an outline the
+/// shape has not, or the edge of a hole in a model.
 pub fn check_model_tab(project: &Project, tab: &ModelTab) -> Result<(), SideEditError> {
     for (field, value) in [
         ("model_tabs[].x_mm", tab.x_mm),
@@ -406,16 +426,13 @@ pub fn check_model_tab(project: &Project, tab: &ModelTab) -> Result<(), SideEdit
             definition: instance.definition.clone(),
         })?;
     let name = instance.name.clone();
-    if definition.model.is_none() {
-        return Err(SideEditError::ModelTab(ModelTabRefusal::NotAModel { name }));
-    }
     if definition.profiles.get(tab.profile).is_none() {
         return Err(SideEditError::ModelTab(ModelTabRefusal::NoOutline {
             name,
             profile: tab.profile,
         }));
     }
-    if definition.is_hole(tab.profile) {
+    if definition.model.is_some() && definition.is_hole(tab.profile) {
         return Err(SideEditError::ModelTab(ModelTabRefusal::OnHole { name }));
     }
     Ok(())
@@ -466,15 +483,20 @@ fn fits(count: u32, width_mm: f64, outline_mm: f64) -> bool {
 /// tab `project` has. No tab is moved off a corner: a model's outline is
 /// its silhouette, and a model tab is no bit's path.
 ///
+/// On a drawn shape (twins-and-through capability 234) the tabs are laid
+/// as the first enabled Profile that cuts it lays a count request, along
+/// its tool path and off corners, each at the outline's point nearest;
+/// with no such Profile they are spaced equally as on a model. All are
+/// [`TabShape::Rect`]: the caller sets another shape.
+///
 /// # Errors
 ///
 /// [`SideEditError::InvalidValue`] for a size that is not finite;
 /// [`SideEditError::UnknownInstance`] and
 /// [`SideEditError::UnknownDefinition`] for what the project has not;
-/// [`SideEditError::ModelTab`] for a one-sided project, a drawn shape, a
-/// heightmap, a count of 0, a model with no outer outline, or an outline
-/// too short for the tabs ([`ModelTabRefusal::TooShort`], with how many
-/// fit).
+/// [`SideEditError::ModelTab`] for a one-sided project, a heightmap, a
+/// count of 0, a part with no outer outline, or an outline too short
+/// for the tabs ([`ModelTabRefusal::TooShort`], with how many fit).
 pub fn model_tabs_evenly(
     project: &Project,
     instance: &InstanceId,
@@ -507,12 +529,11 @@ pub fn model_tabs_evenly(
         }
     })?;
     let name = placed.name.clone();
-    let Some(model) = definition.model.as_ref() else {
-        return Err(SideEditError::ModelTab(ModelTabRefusal::NotAModel { name }));
-    };
-    if project.models.iter().any(|m| {
-        m.id == *model && matches!(m.shape, ModelShape::Heightmap(_) | ModelShape::Contour(_))
-    }) {
+    if let Some(model) = definition.model.as_ref()
+        && project.models.iter().any(|m| {
+            m.id == *model && matches!(m.shape, ModelShape::Heightmap(_) | ModelShape::Contour(_))
+        })
+    {
         return Err(SideEditError::ModelTab(ModelTabRefusal::Heightmap { name }));
     }
     if count == 0 {
@@ -535,6 +556,31 @@ pub fn model_tabs_evenly(
         .strip_prefix("tab")
         .and_then(|n| n.parse::<u64>().ok())
         .unwrap_or(1);
+    // A drawn shape's tabs are laid where the Profile that cuts it would
+    // lay a count request: along its tool path, off corners
+    // (twins-and-through capability 234).
+    if definition.model.is_none()
+        && let Some(laid) =
+            laid_by_profile(project, instance, &outer, count, (width_mm, thickness_mm))?
+    {
+        return Ok(laid
+            .into_iter()
+            .map(|(profile, at)| {
+                let tab = ModelTab {
+                    id: TabId::new(format!("tab{number}")),
+                    instance: instance.clone(),
+                    profile,
+                    x_mm: at.x,
+                    y_mm: at.y,
+                    width_mm,
+                    thickness_mm,
+                    shape: TabShape::Rect,
+                };
+                number = number.saturating_add(1);
+                tab
+            })
+            .collect());
+    }
     let mut tabs = Vec::new();
     for k in outer {
         let Some(outline) = definition.profiles.get(k) else {
@@ -570,11 +616,87 @@ pub fn model_tabs_evenly(
                 y_mm: near.point.y,
                 width_mm,
                 thickness_mm,
+                shape: TabShape::Rect,
             });
             number = number.saturating_add(1);
         }
     }
     Ok(tabs)
+}
+
+/// Where the first enabled Profile that cuts drawn shape `instance`
+/// lays `count` tabs of `(width_mm, thickness_mm)` on each of its `outer` outlines, as
+/// it lays a count request (off corners, none on a hole), each as the
+/// outline and the point of it nearest, in the shape's own coordinates,
+/// in the order it lays them. `None` when no enabled Profile cuts it, or
+/// the one that does cannot be laid out, so the tabs are spaced equally
+/// round the outline instead.
+///
+/// # Errors
+///
+/// [`SideEditError::ModelTab`] with [`ModelTabRefusal::TooShort`] when
+/// an outline's path is too short for `count`, with how many it takes,
+/// and with [`ModelTabRefusal::Count`] for a count over 255.
+fn laid_by_profile(
+    project: &Project,
+    instance: &InstanceId,
+    outer: &[usize],
+    count: u32,
+    (width_mm, thickness_mm): (f64, f64),
+) -> Result<Option<Vec<(usize, dc_geometry::Point)>>, SideEditError> {
+    let Some(profile) = project.operations.iter().find_map(|op| match op {
+        Operation::Profile(p) if p.enabled && p.targets.contains(instance) => Some(p),
+        _ => None,
+    }) else {
+        return Ok(None);
+    };
+    let count_u8 =
+        u8::try_from(count).map_err(|_| SideEditError::ModelTab(ModelTabRefusal::Count))?;
+    let spec = dc_project::TabSpec {
+        placement: dc_project::TabPlacement::Count { count: count_u8 },
+        width_mm,
+        // Where the tabs go does not read it; `tabs place` passes the
+        // thickness too, so the two lay the same tabs.
+        height_mm: thickness_mm,
+        shape: TabShape::Rect,
+        on_holes: false,
+        avoid_corners: true,
+    };
+    let Ok(placement) = dc_cam::placed_tabs::place(project, &profile.id, &spec) else {
+        return Ok(None);
+    };
+    let (Some(placed), Some(definition)) = (
+        project.instances.iter().find(|i| i.id == *instance),
+        project
+            .instances
+            .iter()
+            .find(|i| i.id == *instance)
+            .and_then(|i| project.definitions.get(&i.definition)),
+    ) else {
+        return Ok(None);
+    };
+    let mut laid = Vec::new();
+    for &k in outer {
+        let Some(outline) = definition.profiles.get(k) else {
+            continue;
+        };
+        let on: Vec<dc_geometry::Point> = placement
+            .tabs
+            .iter()
+            .filter(|t| t.instance == *instance && t.profile == k)
+            .map(|t| on_outline(outline, t))
+            .collect();
+        let got = u32::try_from(on.len()).unwrap_or(u32::MAX);
+        if got < count {
+            return Err(SideEditError::ModelTab(ModelTabRefusal::TooShort {
+                name: placed.name.clone(),
+                count,
+                most: got,
+            }));
+        }
+        laid.extend(on.into_iter().map(|at| (k, at)));
+    }
+    Ok(Some(laid))
 }
 
 /// `project` with the model tabs of instance `instance` replaced by
@@ -619,6 +741,41 @@ pub fn set_model_tabs(
         return Err(SideEditError::NothingToDo);
     }
     Ok(next)
+}
+
+/// Profile tabs `placed` (as `dc_cam::placed_tabs::place` lays them,
+/// on a Profile's tool path) as the two-sided tabs of their drawn shapes
+/// (twins-and-through capability 236): each with its id, width and
+/// shape, `thickness_mm` thick, at the point of its outline nearest
+/// it. `tabs place` in a two-sided project is this.
+#[must_use]
+pub fn as_shape_tabs(project: &Project, placed: &[PlacedTab], thickness_mm: f64) -> Vec<ModelTab> {
+    placed
+        .iter()
+        .map(|tab| {
+            let outline = project
+                .instances
+                .iter()
+                .find(|i| i.id == tab.instance)
+                .and_then(|i| project.definitions.get(&i.definition))
+                .and_then(|d| d.profiles.get(tab.profile));
+            let at = outline.map_or(dc_geometry::Point::new(tab.x_mm, tab.y_mm), |outline| {
+                on_outline(outline, tab)
+            });
+            ModelTab {
+                x_mm: at.x,
+                y_mm: at.y,
+                ..ModelTab::from_placed(tab, thickness_mm)
+            }
+        })
+        .collect()
+}
+
+/// The point of `outline`, definition space, nearest `tab`'s; the tab's
+/// own where the outline has none.
+fn on_outline(outline: &Polyline, tab: &PlacedTab) -> dc_geometry::Point {
+    let at = dc_geometry::Point::new(tab.x_mm, tab.y_mm);
+    dc_geometry::nearest_point(outline, at).map_or(at, |near| near.point)
 }
 
 /// The tool a new Drill takes, as the Add menu gives it: the project's

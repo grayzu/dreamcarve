@@ -720,6 +720,7 @@ fn a_tab_between_two_models_holds_neither() {
         y_mm,
         width_mm: 5.0,
         thickness_mm: 4.0,
+        shape: dc_project::TabShape::Rect,
     };
     // Up and down from each: to the stock.
     let outward = [

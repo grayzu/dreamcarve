@@ -199,9 +199,19 @@ pub fn load(bytes: &[u8]) -> Result<Loaded, LoadError> {
         message: e.to_string(),
     })?;
     let version = read_version(&root)?;
-    let (root, notes) =
+    let (root, mut notes) =
         migrate_with_notes(root, version).map_err(|err| locate_migration(err, bytes))?;
-    let project = deserialize_project(&root, bytes)?;
+    let mut project = deserialize_project(&root, bytes)?;
+    // A two-sided project's tabs on drawn shapes are the shapes' (the
+    // twins-and-through addendum, capability 235): a Profile tab there,
+    // which formats 33 and 34 wrote before it, is read as one.
+    if project.stock.sides.is_two() {
+        let (made, count) = project.tabs_made_two_sided();
+        if count > 0 {
+            project = made;
+            notes.push(MigrationNote::TabsMadeTwoSided { count });
+        }
+    }
     check_post_processor(&project, bytes)?;
     // Format 27: each picture's text is base64 and starts with a
     // PNG header, or the file does not load. The header's contents, and

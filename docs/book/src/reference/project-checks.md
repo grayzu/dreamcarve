@@ -217,7 +217,6 @@ form a message takes, in the words `check` prints. The values in it
 | `past_edge_out_of_range` | Error | `operations[o1].past_edge_mm` | operation `Finish` (`o1`) has Past the edge line set to 20 mm; it must be from -26 to 19.05 mm, no further than the tool's flute length |
 | `past_edge_out_of_range` | Error | `operations[o1].past_edge_mm` | operation `Rough` (`o1`) has Past the edge line set to -27 mm; it must be from -26 to 26 mm, no further than the stock is thick |
 | `model_tab_not_on_model` | Error | `model_tabs[tab1].instance` | model tab `tab1` is on instance `nope`, which does not exist |
-| `model_tab_not_on_model` | Error | `model_tabs[tab1].instance` | model tab `tab1` is on `Alignment hole 1` (`i2`), which is a shape and not a model; place a Profile's tab on a shape |
 | `model_tab_not_on_model` | Error | `model_tabs[tab1].profile` | model tab `tab1` is on profile 3 of instance `i1`, whose definition has 1 profile(s), numbered from 0 |
 | `model_tab_not_on_model` | Error | `model_tabs[tab1].profile` | model tab `tab1` is on the edge of a hole in `Ball 1` (`i1`, profile 1); a model's tab stands on its outer edge, where the cut round it is |
 | `model_tab_not_on_model` | Error | `model_tabs[tab1].instance` | model tab `tab1` is on `Relief 1` (`i1`), a heightmap, which has no edge line for a tab to stand on; delete the tab, or leave a skin with a negative Past the edge line |
@@ -226,6 +225,7 @@ form a message takes, in the words `check` prints. The values in it
 | `model_tab_size` | Error | `model_tabs[tab1].thickness_mm` | model tab `tab1` has thickness_mm 30 mm; it must be greater than 0 and at most the stock's thickness, 26 mm |
 | `model_tab_size` | Error | `model_tabs[tab1].thickness_mm` | model tab `tab1` has thickness_mm -1 mm; it must be greater than 0 |
 | `photo_on_bottom_side` | Error | `operations[o1].face` | operation `Portrait` (`o1`) is a Photo V-Carve on the bottom side, and a picture is carved from the top side only; move it to the top side |
+| `tab_request_two_sided` | Warning | `operations[o1].tabs` | operation `Cut out` (`o1`) asks for tabs with a height, which a two-sided project cannot leave from both sides: place them as the shape's tabs (`dreamcarve tabs place &lt;dcv> o1`, or Place them in the app), each as thick as the height |
 | `depth_past_stock` | Error | `operations[o1].depth_mm` | operation `Finish` (`o1`) is 18.5 mm deep, past the 18 mm stock and its through-cut allowance of 0.2 mm: make it Through, or set a depth of at most the thickness |
 | `depth_short_of_through` | Warning | `operations[o1].depth_mm` | operation `Finish` (`o1`) is 17.5 mm deep in 18 mm stock and leaves 0.5 mm above the far face: make it Through to cut through, or Leave that much to keep a skin |
 | `depth_leave_past_stock` | Error | `operations[o1].depth_mm` | operation `Finish` (`o1`) leaves 18 mm at the bottom of 18 mm stock, which is all of it: leave less than the thickness |
