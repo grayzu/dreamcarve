@@ -134,7 +134,7 @@ shows it.
 | `id` | The operation's id, shown in messages. |
 | `name` | Your name for it, written in the program. |
 | `enabled` | `false` leaves the operation out of the program, with a warning. |
-| `targets` | The ids of the instances that make the design. Every closed outline of each takes part, nested as for a [V-Carve](v-carve.md#medial-lines-and-depth): an outline inside another is a hole in the design. Open paths are skipped with the warning `vcarve_target_open`. |
+| `targets` | The ids of the instances that make the design. Every closed outline of each takes part, nested as for a [V-Carve](../reference/operations/v-carve.md#medial-lines-and-depth): an outline inside another is a hole in the design. Open paths are skipped with the warning `vcarve_target_open`. |
 | `tool` | The id of the tool: a V-bit or a tapered ball nose. It cuts both boards. See [Choosing the bit](#choosing-the-bit) and [With a tapered ball nose](#with-a-tapered-ball-nose). |
 | `male_board` | The board the male is cut from: `{ "width_mm": …, "height_mm": …, "thickness_mm": … }`. Width and height `null` are the stock's; set them, above 0, for a male board of another size. The thickness is the male board's own, above 0: until it is set, only the female is cut, with the warning `inlay_male_board_unset`. See [One project, two boards](#one-project-two-boards). |
 | `depth_mm` | How deep the female's pocket is, above 0. See [The four values](#the-four-values). |
@@ -143,9 +143,9 @@ shows it.
 | `margin_mm` | How far beyond the design the male's band reaches, above 0. Needed once the male is cut, unless a `boundary` draws the band's edge; the female ignores it. |
 | `outline_rounding_mm` | `null`, or how much the male's band is rounded, above 0: its outer edge curves in no tighter than this radius, and gaps narrower than about twice it fill. The female ignores it. See [The band's outer edge](#the-bands-outer-edge). |
 | `boundary` | `[]`, or a list of instance ids such as `["i3"]`: closed shapes whose union is the band's outer edge, in place of `margin_mm` and `outline_rounding_mm`, which are then ignored. The design must lie strictly inside them, and they are not targets. The female ignores it. See [The boundary](#the-boundary). |
-| `clearing` | End-mill clearing passes for the flat floor, as a [V-Carve's](v-carve.md#clearing-passes), largest end mill first, on both boards. `[]` for none. On the male, the first whose end mill fits the band's floor also cuts the band's outer edge upright. |
+| `clearing` | End-mill clearing passes for the flat floor, as a [V-Carve's](../reference/operations/v-carve.md#clearing-passes), largest end mill first, on both boards. `[]` for none. On the male, the first whose end mill fits the band's floor also cuts the band's outer edge upright. |
 | `depth_passes` | How the clearing passes and the cut-out share their depth among their passes: `"even"`, a new Inlay's, every pass the same depth; `"full_steps_first"`, full step-downs and the remainder last, as a project from before format 32 keeps. As a [Pocket's](../reference/operations/pocket.md#depth-passes). |
-| `step_over_fraction` | How far apart the V-bit's rings are where it clears floor itself, as a fraction of its cut width at the floor, above 0 and at most 1. `null` uses the tool's. Always needed: both boards have a floor. Use 0.1. See [The V-bit floor](v-carve.md#the-v-bit-floor). |
+| `step_over_fraction` | How far apart the V-bit's rings are where it clears floor itself, as a fraction of its cut width at the floor, above 0 and at most 1. `null` uses the tool's. Always needed: both boards have a floor. Use 0.1. See [The V-bit floor](../reference/operations/v-carve.md#the-v-bit-floor). |
 | `machining_order` | `"full_depth_first"` or `"pass_first"`. An Inlay is cut in one pass, so both give the same program. |
 | `through_cut_allowance_mm` | As every operation has. 0 for an inlay. |
 | `safe_z_mm` | The height above each board's top the bit travels at between cuts. |
@@ -845,7 +845,7 @@ you exported fails the old program; export again.
 
 ## Clearing passes
 
-Both boards take the [clearing passes](v-carve.md#clearing-passes), as a
+Both boards take the [clearing passes](../reference/operations/v-carve.md#clearing-passes), as a
 V-Carve does: each end mill clears the floor (the female's pocket floor at
 `depth_mm`, or the male's band and holes at `depth_mm − glue_gap_mm +
 plug_depth_mm`) as a Pocket, in a tool run, and a program, of its own,
@@ -860,7 +860,7 @@ Without clearing passes, the V-bit clears the floor itself, in rings
 `step_over_fraction` of its cut width apart, which leave ridges
 `step_over_fraction` × the floor's depth below the start plane high,
 corners included (see [V-Carve: the V-bit
-floor](v-carve.md#the-v-bit-floor)). `check` prints the height; with
+floor](../reference/operations/v-carve.md#the-v-bit-floor)). `check` prints the height; with
 clearing passes the ridges stand only where no pass reaches. Neither
 floor shows in the finished board: the female's is under the glue gap,
 the male's is sawn off. But ridges under the plug hold it up, so keep
@@ -1028,7 +1028,7 @@ Inlay's `surface` (format 34):
 ```
 
 `models` are the models under the design. The **female** is then the
-[V-Carve on the model's surface](v-carve.md#on-the-models-surface) of
+[V-Carve on the model's surface](../reference/operations/v-carve.md#on-the-models-surface) of
 the design, `depth_mm` deep: every depth is measured straight down from
 the carved surface (the models' surface as the last Surface Finish
 before the Inlay that names them cut it), so the pocket's walls start at
@@ -1243,7 +1243,7 @@ These stop `check` and `export`.
 | (none) | "operation …'s male design is … mm from the stock's … edge, which clips its band, but the band needs … mm there …; move the design at least … mm away from that edge, or make the stock at least … mm wide (or long) with the design centered", the stock being the male board | Move the design, or use a bigger male board, by at least what it says; or a smaller V-bit or end mill. See **At the board's edge** above. |
 
 The clearing errors (`clearing_needs_end_mill`, `clearing_dangling_tool`)
-are as a [V-Carve's](v-carve.md#errors). An Inlay has no start depth, so
+are as a [V-Carve's](../reference/operations/v-carve.md#errors). An Inlay has no start depth, so
 the start depth errors never name one, and it always has a floor, so
 `clearing_needs_flat_depth` never does either. Export also stops when
 neither the operation nor its V-bit sets `step_over_fraction`.
@@ -1266,7 +1266,7 @@ neither the operation nor its V-bit sets `step_over_fraction`.
 | `inlay_parts_merged` | Two parts of the design come closer than the merge distance, so both boards cut them as one shape ([Parts that nearly touch](#parts-that-nearly-touch)). |
 | `inlay_hole_filled` | A hole of the design is narrower than the merge distance everywhere, so both boards cut it as part of the shape round it ([Parts that nearly touch](#parts-that-nearly-touch)). |
 | `vcarve_target_open` | A target is an open path; it is skipped. |
-| `clearing_no_room`, `clearing_not_descending` | As for a [V-Carve](v-carve.md#warnings). |
+| `clearing_no_room`, `clearing_not_descending` | As for a [V-Carve](../reference/operations/v-carve.md#warnings). |
 
 [Warnings](warnings.md) says what to do about each.
 

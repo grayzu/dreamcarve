@@ -387,7 +387,7 @@ at 60° and 3.175 mm at 90°. A V-Carve, Inlay, Photo V-Carve or countersink
 that would carve deeper than that is refused with `v_bit_cone_exceeded`,
 because the shank would cut, so set the diameter to the bit's real
 cutting diameter, not a rounder number. [Choosing a bit
-angle](v-carve.md#choosing-a-bit-angle) says what each angle is good for.
+angle](../reference/operations/v-carve.md#choosing-a-bit-angle) says what each angle is good for.
 
 ## Tapered ball nose
 

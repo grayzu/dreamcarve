@@ -423,5 +423,5 @@ programs from before or after the glue-up.
 - [Inlay: an inlay in a carved surface](../user-guide/inlay.md#an-inlay-in-a-carved-surface)
   has every setting: Raise, the Surface margin, the clean-up pass, the
   glue-up and the flush-up, and what the fit depends on.
-- [V-Carve: on the model's surface](../user-guide/v-carve.md#on-the-models-surface)
+- [V-Carve: on the model's surface](../reference/operations/v-carve.md#on-the-models-surface)
   carves a design into a relief without a plug.

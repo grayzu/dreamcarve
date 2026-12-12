@@ -345,7 +345,7 @@ the stock top. 0 carves the stock top, which is what you want for a
 picture on a board. To carve a picture on the floor of a pocket, put a
 Pocket of that depth, whose area holds the whole picture, before the
 Photo V-Carve, and set `start_depth_mm` to its depth, as a [V-Carve's
-start depth](v-carve.md#start-depth) works:
+start depth](../reference/operations/v-carve.md#start-depth) works:
 
 - A Pocket, or a V-Carve's flat floor, earlier in the list that holds the
   picture's footprint at another depth warns `start_depth_mismatch`. Set

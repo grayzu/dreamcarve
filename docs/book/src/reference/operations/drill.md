@@ -254,7 +254,7 @@ top. The project must be able to see that floor:
   depth plus its flat depth below the stock top, holds the whole V-bit at
   every hole. The floor is the carved shapes inset by `F × tan(α / 2)`
   with that carve's own V-bit, for flat depth `F` (see
-  [V-Carve: start depth](../../user-guide/v-carve.md#start-depth)).
+  [V-Carve: start depth](v-carve.md#start-depth)).
 
 "The whole V-bit" is the disc of the countersink tool's diameter at each
 circle's center, not the circle or the mouth: the bit is that wide above
@@ -284,7 +284,7 @@ its 3.175 mm cone; on a 2.5 mm floor nothing clears, it would engage
 **Ridges on a V-Carve floor.** Where an end mill's clearing pass cleared
 the floor, it is flat. Where the V-bit alone cut it, it leaves low ridges
 between its rings, up to `step_over_fraction × F` high (see
-[V-Carve: the V-bit floor](../../user-guide/v-carve.md#the-v-bit-floor)). The check treats
+[V-Carve: the V-bit floor](v-carve.md#the-v-bit-floor)). The check treats
 the floor as flat, so a countersink there cuts through the ridges with
 its sides, up to that much above its start plane, and a mouth the bit's
 full width could brush the ridge tops with the shank. Put countersinks

@@ -613,9 +613,9 @@ of the oval's slope; and the sign should release after the tabs are cut.
 - Try a 60° V-bit for the lettering: add one to your library and the
   project, and set op3's `tool` to it. The letters are cut deeper, up to
   2.87 mm, with steeper walls. See [Choosing a bit
-  angle](../user-guide/v-carve.md#choosing-a-bit-angle).
+  angle](../reference/operations/v-carve.md#choosing-a-bit-angle).
 - Cut the background in lighter passes: set op2's `strategy` to
   `{ "offset": { "step_over_mm": 0.5, "direction": "climb" } }`. See
-  [Offset strategy](../user-guide/v-carve.md#offset-strategy).
+  [Offset strategy](../reference/operations/v-carve.md#offset-strategy).
 - Every V-Carve setting, flat depths, clearing passes and start depths:
   [V-Carve operation](../user-guide/v-carve.md).

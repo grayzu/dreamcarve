@@ -501,7 +501,7 @@ carved surface, and a two-sided job need.
     carved surface, made again from the project: no part of the bit
     goes below the carved surface outside the design by more than
     0.01 mm, nor below the floor inside it
-    ([V-Carve](../user-guide/v-carve.md#on-the-models-surface),
+    ([V-Carve](operations/v-carve.md#on-the-models-surface),
     [Inlay](../user-guide/inlay.md#an-inlay-in-a-carved-surface)).
 19. **After a glue-up, the plug is solid.** The glue-up is a stop
     between the stock's programs. Every program after it is checked as

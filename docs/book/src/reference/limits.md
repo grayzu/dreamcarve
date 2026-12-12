@@ -102,7 +102,7 @@ and no quality shows it on a large stock.
 Each operation's own limits, and its measured accuracy where the guide
 gives one, are on its reference page:
 
-- [V-Carve](operations/v-carve.md#limits)
+- [V-Carve](operations/v-carve.md#rules-and-limits)
 - [Inlay](operations/inlay.md#limits)
 - [Photo V-Carve](operations/photo-v-carve.md#limits)
 - [Tapered ball nose](operations/tapered-ball-nose.md#limits)
