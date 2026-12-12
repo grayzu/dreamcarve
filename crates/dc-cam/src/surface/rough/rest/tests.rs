@@ -636,3 +636,58 @@ fn the_cleanup_after_a_rest_follows_the_walls_it_opened() {
     }
     assert_eq!(cleaned(false), [], "no rough entered the slot");
 }
+
+/// A link that stays down between two levels of an inlet must lie inside
+/// what the level above cleared exactly (S24, S37): a line that crosses
+/// a notch in the cleared area narrower than the steps it was read at is
+/// refused; one that runs along a straight edge, or inside, is not.
+/// Reading the line at points let such a link through, and the safety
+/// pass refused the program (`InsideModel`) on a layered map's rest
+/// (2026-12-13).
+#[test]
+fn a_link_across_a_notch_in_what_was_cleared_is_refused() {
+    use dc_geometry::{Contour, Vertex, nest};
+    let ring = |points: &[(f64, f64)]| {
+        Contour::new(Polyline::new(
+            points.iter().map(|&(x, y)| Vertex::line(x, y)).collect(),
+            true,
+        ))
+        .unwrap()
+    };
+    // A 10 mm square with a notch 0.2 mm wide and 1 mm deep up from its
+    // bottom edge, between the points a line along y = 0.5 is read at.
+    let notched = nest(vec![ring(&[
+        (0.0, 0.0),
+        (5.15, 0.0),
+        (5.15, 1.0),
+        (5.35, 1.0),
+        (5.35, 0.0),
+        (10.0, 0.0),
+        (10.0, 10.0),
+        (0.0, 10.0),
+    ])])
+    .unwrap()
+    .0;
+    let tolerance_mm = 0.01;
+    assert!(
+        !line_within(
+            &notched,
+            Point::new(0.0, 0.5),
+            Point::new(10.0, 0.5),
+            tolerance_mm
+        ),
+        "across the notch"
+    );
+    assert!(line_within(
+        &notched,
+        Point::new(0.0, 0.0),
+        Point::new(0.0, 10.0),
+        tolerance_mm
+    ));
+    assert!(line_within(
+        &notched,
+        Point::new(1.0, 2.0),
+        Point::new(9.0, 9.0),
+        tolerance_mm
+    ));
+}

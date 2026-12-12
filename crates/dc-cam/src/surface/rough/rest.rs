@@ -534,6 +534,12 @@ fn line_inside(regions: &[Region], from: Point, to: Point, tolerance_mm: f64) ->
     })
 }
 
+/// Whether the straight line from `from` to `to` lies in `regions`, as
+/// a link that stays down must: read at points, within `tolerance_mm`.
+fn line_within(regions: &[Region], from: Point, to: Point, tolerance_mm: f64) -> bool {
+    line_inside(regions, from, to, tolerance_mm)
+}
+
 /// The index of the inlet of `inlets` that holds `p`, or the nearest.
 fn inlet_of(inlets: &[Region], p: Point) -> usize {
     if let Some(index) = inlets.iter().position(|r| r.contains_point(p)) {
@@ -557,7 +563,7 @@ fn enter_from_above(
     cleared: &[Region],
     setup: &Setup<'_>,
 ) {
-    if cleared.is_empty() || !line_inside(cleared, from, block.entry, setup.tolerance_mm) {
+    if cleared.is_empty() || !line_within(cleared, from, block.entry, setup.tolerance_mm) {
         return;
     }
     let mut descent = Vec::with_capacity(2);
