@@ -15,6 +15,7 @@
 
 use super::*;
 use crate::WarningCode;
+use crate::error::DenseModel;
 use crate::surface::Surface;
 use crate::surface::tests::{
     bare_project, finish_of, mesh_model, place, rect, wedge_at_20_30, within,
@@ -243,22 +244,33 @@ fn a_heightmap_over_budget_coarsens_and_a_mesh_is_refused() {
     let surface = Surface::of_finish(&wedge, &finish_of(&["w"], "t2")).unwrap();
     let (sections, _) = surface.sections(0.2).unwrap();
     // How many corners the level has is what a budget of none is told.
-    let CamError::SurfaceTooDense { vertices, .. } = sections.at(10.0, 0.01, 0).unwrap_err() else {
+    let CamError::SurfaceTooDense { vertices, .. } = sections
+        .at(10.0, 0.01, SectionBudget::at_most(0))
+        .unwrap_err()
+    else {
         panic!("a level with corners is over a budget of none");
     };
     assert!((4..=8).contains(&vertices), "{vertices}");
     assert_eq!(
-        corners(&sections.at(10.0, 0.01, vertices).unwrap().regions),
+        corners(
+            &sections
+                .at(10.0, 0.01, SectionBudget::at_most(vertices))
+                .unwrap()
+                .regions
+        ),
         4
     );
-    let refused = sections.at(10.0, 0.01, vertices - 1).unwrap_err();
+    let refused = sections
+        .at(10.0, 0.01, SectionBudget::at_most(vertices - 1))
+        .unwrap_err();
     assert_eq!(
         refused,
         CamError::SurfaceTooDense {
             op: "o3".into(),
             z_mm: 10.0,
             vertices,
-            budget: vertices - 1
+            budget: vertices - 1,
+            model: DenseModel::Mesh,
         }
     );
     assert_eq!(
@@ -296,7 +308,9 @@ fn a_heightmap_over_budget_coarsens_and_a_mesh_is_refused() {
     let (sections, warning) = surface.sections(0.1).unwrap();
     assert!(warning.is_none());
     assert_approx_eq!(sections.cell_mm().unwrap(), 0.1, 1e-15);
-    let fine = sections.at(4.5, 0.0, usize::MAX).unwrap();
+    let fine = sections
+        .at(4.5, 0.0, SectionBudget::at_most(usize::MAX))
+        .unwrap();
     assert!(fine.warnings.is_empty());
     let fine_corners = corners(&fine.regions);
     assert!(
@@ -305,7 +319,9 @@ fn a_heightmap_over_budget_coarsens_and_a_mesh_is_refused() {
     );
 
     let budget = fine_corners / 3;
-    let coarse = sections.at(4.5, 0.0, budget).unwrap();
+    let coarse = sections
+        .at(4.5, 0.0, SectionBudget::at_most(budget))
+        .unwrap();
     let [warning] = &coarse.warnings[..] else {
         panic!("{:?}", coarse.warnings);
     };
@@ -347,7 +363,9 @@ fn a_heightmap_over_budget_coarsens_and_a_mesh_is_refused() {
     assert!(perimeter_mm(&coarse.regions) > 0.0);
 
     // A picture has no mesh: what to do is said of the picture.
-    let refused = sections.at(4.5, 0.0, 2).unwrap_err();
+    let refused = sections
+        .at(4.5, 0.0, SectionBudget::at_most(2))
+        .unwrap_err();
     let CamError::SurfaceTooDense {
         vertices,
         budget: 2,
@@ -397,8 +415,14 @@ fn sections_are_thinned_by_a_hundredth_of_the_radius() {
     assert_approx_eq!(slice_decimation_tolerance_mm(1.0), 0.01, 1e-15);
     assert_approx_eq!(slice_decimation_tolerance_mm(0.1), 0.002, 1e-15);
     assert_approx_eq!(slice_decimation_tolerance_mm(3.175), 0.02, 1e-15);
-    assert_eq!(ROUGH_SECTION_BUDGET, 50_000);
-    assert_eq!(WATERLINE_SECTION_BUDGET, 12_000);
+    assert_eq!(ROUGH_SECTION_BUDGET, SectionBudget::at_most(50_000));
+    assert_eq!(
+        WATERLINE_SECTION_BUDGET,
+        SectionBudget {
+            exact: 12_000,
+            most: 50_000
+        }
+    );
 }
 
 /// A ring of `count` points round a circle of `radius`, every other one

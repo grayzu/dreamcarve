@@ -74,7 +74,7 @@ pub use parallel::PassLines;
 pub use refined::{FINE_CELL_MM, MAX_TILES_HELD, Refined};
 pub use rough::{RoughArea, surface_rough_areas};
 pub use section::{
-    ROUGH_SECTION_BUDGET, Section, Sections, WATERLINE_SECTION_BUDGET,
+    ROUGH_SECTION_BUDGET, Section, SectionBudget, Sections, WATERLINE_SECTION_BUDGET,
     slice_decimation_tolerance_mm,
 };
 pub use slice::{MAX_STITCHED_CHAINS, Slice, SliceIndex};

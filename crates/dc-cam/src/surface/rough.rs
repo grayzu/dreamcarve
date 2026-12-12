@@ -1098,12 +1098,13 @@ fn level_areas(
             protected = joined(&protected, column);
         }
         let vertices = corners(&protected);
-        if vertices > ROUGH_SECTION_BUDGET {
+        if vertices > ROUGH_SECTION_BUDGET.most {
             return Err(CamError::SurfaceTooDense {
                 op: part.id.clone(),
                 z_mm: level.z_mm,
                 vertices,
-                budget: ROUGH_SECTION_BUDGET,
+                budget: ROUGH_SECTION_BUDGET.most,
+                model: sections.dense_model(),
             });
         }
         let clearable = if protected.is_empty() {

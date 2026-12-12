@@ -217,6 +217,18 @@ also warned of (`surface_refinement_coarsened`). Both say what to do:
 a smaller boundary, or the shallow parts to a Parallel finish with a
 slope range.
 
+A level's outline may have up to 50,000 corners. A contour heightmap
+traced from a map has many: each curve of the drawing is thousands of
+short straight pieces. Over 12,000 corners a level, its outline is
+simplified within 0.005 mm, which the rings' gap from the wall already
+allows for, so the bit never comes nearer the wall for it. A level
+still over 50,000 corners is refused, *cannot cut at Z … mm: its
+model's outline there has … corners*, with what to do for the model:
+reduce a mesh in the program that made it, smooth a picture or use one
+with fewer pixels, or simplify a drawing's curves in the program that
+drew it. Any of them can instead carve a smaller part with the
+boundary *Inside shapes*.
+
 ## Constant scallop
 
 A Constant scallop spaces its passes **along the surface**, where a
