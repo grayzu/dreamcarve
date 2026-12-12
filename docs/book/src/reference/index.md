@@ -27,6 +27,11 @@ These pages list; they do not teach. How to do a task is in the
 - [Safety rules](safety-rules.md): every rule the export check applies,
   by its number, and the old labels mapped to it.
 
+## The command line
+
+- [Command line](command-line.md): every `dreamcarve` command, option
+  and exit code.
+
 ## The app
 
 - [Keyboard shortcuts](../user-guide/keyboard.md)
