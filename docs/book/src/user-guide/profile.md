@@ -129,7 +129,7 @@ messages you are most likely to see:
 
 ## From the command line
 
-`dreamcarve init` writes one Profile of every closed shape; no command
+`dreamcarve init` writes one Profile that cuts every closed shape; no command
 adds another. Set its fields in the project file.
 
 | In the app | Command |
