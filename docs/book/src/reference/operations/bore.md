@@ -13,7 +13,7 @@ guide page keeps its own copy until it is rewritten. Change both. -->
 | `id` | The operation's id, shown in messages. |
 | `name` | Your name for it, written in the program. |
 | `enabled` | `false` leaves the operation out of the program, with a warning. |
-| `targets` | The ids of the instances to bore. Every circle among their outlines is a hole; any other outline is skipped with a warning, as for a [Drill](../../user-guide/drill.md#which-outlines-are-holes). |
+| `targets` | The ids of the instances to bore. Every circle among their outlines is a hole; any other outline is skipped with a warning, as for a [Drill](drill.md#which-outlines-are-holes). |
 | `tool` | The id of the tool to bore with: a flat end mill (`"end_mill"`). Any other cutter is an error at `check`, because a Bore cuts the wall with the side of the bit. |
 | `depth_mm` | How deep to cut, measured down from the stock top. **Required.** To cut through, use the stock's `thickness_mm`: the hole then goes `through_cut_allowance_mm` further. |
 | `pitch_mm` | How far the helix goes down in each turn. `null` uses the tool's `step_down_mm`. It must be more than 0 and no more than the tool's `step_down_mm`; a larger pitch is an error at `check`. See [Pitch](../../user-guide/bore.md#pitch). |

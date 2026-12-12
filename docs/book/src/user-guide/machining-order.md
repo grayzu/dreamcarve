@@ -122,7 +122,7 @@ The tool's move from the end of one cut to the start of the next is a
   and raster lines link this way.
 
 The tool never travels through uncut material, and never rapids below
-safe Z, except inside a [Drill](drill.md#retract-height). The next pass of
+safe Z, except inside a [Drill](../reference/operations/drill.md#retract-height). The next pass of
 the same shape starts from the floor of the pass before when it can (a
 Profile ramps down from where its lap ended), and otherwise lifts and
 comes back down in the same place.

@@ -401,7 +401,7 @@ post-processor.
 **Canned cycles.** A Drill whose holes are separate parts crosses between
 them at the clearance height. With canned cycles on, it rapids over the
 first hole at the clearance height before `G98`, so every cycle returns to
-the clearance height ([Drill: canned cycles](../user-guide/drill.md#canned-cycles)). A
+the clearance height ([Drill: canned cycles](operations/drill.md#canned-cycles)). A
 Drill that crosses between some holes at the clearance height and between
 others at safe Z (separate parts and a part with several holes) is written
 as one `G98` series per part, each from safe Z and ended by `G80`, with the
@@ -422,7 +422,7 @@ definition lists them in its `canned_cycles` block.
 | grblHAL, GRBL, UCCNC, generic | None: a Drill is always plain `G0`/`G1` moves, and `true` is an error at `check`. |
 
 What is written, and when DreamCarve writes plain moves instead, is in
-[Drill: canned cycles](../user-guide/drill.md#canned-cycles). In short:
+[Drill: canned cycles](operations/drill.md#canned-cycles). In short:
 
 - `G98` once, so the bit returns to safe Z after every hole, one cycle
   line per hole with `X Y Z R` and `Q` or `P`, `F` on the first, and `G80`

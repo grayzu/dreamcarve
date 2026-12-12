@@ -139,7 +139,7 @@ never cuts on both boards.
    lower of its width at the top of its flutes and its cutting diameter.
 
 10. **Canned cycles mean what the plain moves mean.** When a Drill is
-    written as [canned cycles](../user-guide/drill.md#canned-cycles) (`G81`, `G82`,
+    written as [canned cycles](operations/drill.md#canned-cycles) (`G81`, `G82`,
     `G83`, `G73`), each cycle line is read back as the moves the
     controller makes for it, and rules 1, 2, 8 and 9 are checked on those
     moves: they must be the Drill's own moves, hole for hole, depth for
