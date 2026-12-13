@@ -1191,7 +1191,7 @@ lifting_hint = "Lifting between passes: about {lifting} min of {total}. Both way
 unreached = "Left unreached: {area} in {places} {places|place|places}"
 unreached_none = "Nothing left unreached"
 unreached_working = "Left unreached: working it out…"
-# In its place when the rough cuts nothing at all (capability 280); under
+# In its place when the rough cuts nothing at all (capability 283); under
 # *To the model's edge*, with the boundary that cuts round and between
 # separate models.
 unreached_cuts_nothing = "This rough cuts nothing"

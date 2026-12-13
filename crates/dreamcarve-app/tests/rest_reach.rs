@@ -232,7 +232,7 @@ fn a_roughs_panel_says_what_it_left_unreached() {
     assert!(has(&h, &line), "the panel shows {line}");
 }
 
-/// Acceptance 281 (capability 280): the panel of a rough that cuts
+/// Acceptance 284 (capability 283): the panel of a rough that cuts
 /// nothing, *To the model's edge*, says so, and suggests *Around the
 /// model*, not "Nothing left unreached".
 #[test]

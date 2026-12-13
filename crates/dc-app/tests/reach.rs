@@ -315,7 +315,7 @@ fn a_library_bit_is_added_with_its_rest_rough_in_one_step() {
     assert_eq!(h.app.project(), &before);
 }
 
-/// Capability 280 and acceptance 281: a rough that cuts nothing at all
+/// Capability 283 and acceptance 284: a rough that cuts nothing at all
 /// (here the relief's, with a bit too wide to fit anywhere) reads so,
 /// not "Nothing left unreached"; under *To the model's edge* the line
 /// suggests *Around the model*, under any other boundary it does not.

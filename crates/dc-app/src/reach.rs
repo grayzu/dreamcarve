@@ -522,7 +522,7 @@ fn area_said(area_mm2: f64, units: Units) -> String {
 /// 309 places", "Nothing left unreached", or that it is being worked
 /// out; "This rough cuts nothing" for a rough that cuts nothing at all,
 /// with the *Around the model* suggestion when its `boundary` is *To the
-/// model's edge* (capability 280); `None` when there is nothing to show.
+/// model's edge* (capability 283); `None` when there is nothing to show.
 #[must_use]
 pub fn unreached_line(
     strings: &Strings,

@@ -46,7 +46,7 @@ pub struct Unreached {
     pub area_mm2: f64,
     /// How many pieces: the places.
     pub places: usize,
-    /// Whether the rough cuts nothing at all (capability 280): it has no
+    /// Whether the rough cuts nothing at all (capability 283): it has no
     /// level, or at none of them does its bit, with its radial leave,
     /// fit in its area. Its read-out then says so.
     pub cuts_nothing: bool,

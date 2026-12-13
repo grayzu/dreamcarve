@@ -2746,8 +2746,8 @@ thickness or the work zero (the quick start edits the file there).
   changed. Leave 0 gives about five times the moves because the rest's
   own Leave across of 0 makes a smaller effective cutter, which fits
   more of what the rough left (its share 32 % against 22 %); no
-  leftover piece under 0.1 mm² was being cut. Capability 280,
-  acceptance 281, slice 71: the read-out of a rough that cuts nothing
+  leftover piece under 0.1 mm² was being cut. Capability 283,
+  acceptance 284, slice 72: the read-out of a rough that cuts nothing
   says "This rough cuts nothing", and under *To the model's edge*
   suggests *Around the model*. Gate: 5,496 passed, 0 failed, 59
   ignored. Open: the share reads only the first rough's levels at or
@@ -2755,3 +2755,12 @@ thickness or the work zero (the quick start edits the file there).
   rough's is underestimated (*Add rest rough* copies the leaves); the
   export pass still works out each rest rough's centers again (about
   10 s a rest on the traced map).
+
+- **2026-12-13, model tabs under S39 and the renumbering.** S39 (public
+  rule 28) now also refuses any non-surface cut into a model's tab
+  (`CutIntoModelTab`; capability 280, acceptance 281–282, slice 71 in
+  `twins-and-through.md`; open question 20 taken, for the maintainer's
+  review). The Profile generator does not rise over model tabs. A
+  replaced shape's two-sided tabs move to its successor or are removed.
+  Both agents took 280/281/71, so the cuts-nothing read-out is now
+  capability 283, acceptance 284, slice 72.

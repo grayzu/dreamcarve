@@ -897,7 +897,7 @@ fn apart(slots_mm: (f64, f64)) -> Project {
 }
 
 /// A read-out that says the rough cuts nothing (rest-rough spec,
-/// capability 280, acceptance 281): separate blocks roughed *To the
+/// capability 283, acceptance 284): separate blocks roughed *To the
 /// model's edge* have no level to cut, since the slots between them are
 /// outside every outline and so kept, and the read-out says the rough
 /// cuts nothing, as its toolpath does. *Around the model* cuts round

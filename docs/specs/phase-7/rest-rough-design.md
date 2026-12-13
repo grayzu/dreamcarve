@@ -216,7 +216,7 @@ Functional spec capabilities 244–247.
   `levels_for` and `level_areas_at`). `surface_unreached(project, op,
   stop)` gives `Unreached { regions, area_mm2, places, cuts_nothing }`
   and keeps each part's `Left_k` by level (private) for the share.
-  `cuts_nothing` (capability 280, slice 71) is true when no level's
+  `cuts_nothing` (capability 283, slice 72) is true when no level's
   `left_and_reached` reached anything: `left_of`'s reach, the area
   inset by `R + A` less `REACH_SHORT_MM`, is empty at every level.
   `rest_reach_share(project, rest, tool, of, stop)` makes the rest's own
@@ -236,7 +236,7 @@ Functional spec capabilities 244–247.
   `reach_unreached`, `reach_share`, `execute`. `unreached_line` takes
   the rough's Boundary: a rough that cuts nothing reads
   `unreached_cuts_nothing`, or under *To the model's edge*
-  `unreached_cuts_nothing_edge` (slice 71). Keys: FNV of the
+  `unreached_cuts_nothing_edge` (slice 72). Keys: FNV of the
   operation's generation digest (the rest's own when the project has
   it, else the rough's), the rest record and the tool record. 64 kept.
   `candidates(project, library, of)` and `add_command`

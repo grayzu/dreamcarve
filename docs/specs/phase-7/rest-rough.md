@@ -6,7 +6,7 @@ roughing, on a Waterline too, treats the walls a rest rough opens as
 roughed (232). Amended 2026-12-14 with *What a rough could not reach*
 (244–247, acceptance 271–275, slice 69), the design the maintainer
 approved that day; its sub-decisions are proposed. Amended 2026-12-13
-with *A rough that cuts nothing* (280, acceptance 281, slice 71), as
+with *A rough that cuts nothing* (283, acceptance 284, slice 72), as
 the maintainer decided it.
 **Augments:** `functional.md` (143 Surface Rough, 145 boundary, 147 kept
 material, 148 warnings, S23–S27), `contour-heightmap.md` (175: the
@@ -14,8 +14,8 @@ rough's levels at the terraces), `two-sided.md` (sides),
 `twins-and-through.md` (188–199: twins) and the phase 2 Pocket's rest
 machining (`phase-2/functional.md` 13, S14; `phase-2/design.md`,
 "Algorithms → Pocket", step 3). Numbering: capabilities 224–232,
-244–247 and 280, acceptance tests 249–257, 271–275 and 281, safety rule
-S37, slices 62–64, 69 and 71.
+244–247 and 283, acceptance tests 249–257, 271–275 and 284, safety rule
+S37, slices 62–64, 69 and 72.
 **Delivered as:** part of `v0.7.1`.
 
 ## Where this comes from
@@ -443,7 +443,7 @@ reach.
      The generated *Project checks* page lists validation problems
      only and is unchanged.
 
-280. **A rough that cuts nothing says so** (amended 2026-12-13). A
+283. **A rough that cuts nothing says so** (amended 2026-12-13). A
      mesh of separate blocks under *To the model's edge* has one
      outline piece per block, so the slots between them are material
      to keep: the rough has nothing to cut there, and a read-out of
@@ -508,7 +508,7 @@ over the surface.
      *Add rest rough* shows "…: …% of what is left" after each
      candidate. No build raises `rest_rough_slots`. Every committed
      project, program and golden is byte-identical.
-281. **A rough that cuts nothing** (280). The mesh's three blocks, each
+284. **A rough that cuts nothing** (283). The mesh's three blocks, each
      with its own outline, roughed *To the model's edge*: the rough's
      toolpath has no cut and its read-out says it cuts nothing; *Around
      the model* cuts round and between them, and so does *To the
@@ -523,7 +523,7 @@ over the surface.
 | # | Slice (test first: its acceptance tests fail first) | Needs |
 | --- | --- | --- |
 | 69 | `dc-cam` `surface/rough/rest/reach.rs` (the read-out and the share), `Setup::with_tool`, `Surface::of_rough_with`; `dc-job::reach`; `dc-app::reach` (the asks, the digest keys, the cache) and the candidates; the shell's reach worker; the panel's line, the menu's and the picker's shares; `rest_rough_slots` retired; the book; 271–275 | 62–64 |
-| 71 | `Unreached::cuts_nothing` (`rest::reach`), `reach::unreached_line` with the rough's Boundary, the two strings, the panel and the menu; the book's line; 281 | 69 |
+| 72 | `Unreached::cuts_nothing` (`rest::reach`), `reach::unreached_line` with the rough's Boundary, the two strings, the panel and the menu; the book's line; 281 | 69 |
 
 ### Sub-decisions (proposed)
 
