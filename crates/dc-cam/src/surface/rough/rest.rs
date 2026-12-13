@@ -488,7 +488,18 @@ struct RestLevel {
 /// Whether `p` is in one of `regions`, or within `tolerance_mm` of one's
 /// edge.
 fn near_regions(regions: &[Region], p: Point, tolerance_mm: f64) -> bool {
+    // Farther than this outside a region's bounds, `p` is neither in it
+    // nor within the tolerance of its edge: most of a level's regions.
+    let reach_mm = tolerance_mm.max(0.0) + 2.0 * EPS_MM;
     regions.iter().any(|region| {
+        if let Some(b) = region.bounds()
+            && (p.x < b.min.x - reach_mm
+                || p.x > b.max.x + reach_mm
+                || p.y < b.min.y - reach_mm
+                || p.y > b.max.y + reach_mm)
+        {
+            return false;
+        }
         region.contains_point(p)
             || std::iter::once(region.outer())
                 .chain(region.holes())

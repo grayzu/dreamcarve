@@ -35,7 +35,9 @@
 //! `restrictFloorRoot` noise rule, in mm.
 
 use super::rings::inset_region;
-use dc_geometry::{Contour, Region, difference, distance_mm, intersection, nest, offset, union};
+use dc_geometry::{
+    Contour, EPS_MM, Region, difference, distance_at_least_mm, intersection, nest, offset, union,
+};
 
 /// The Pocket a rest operation rests on, as far as rest machining needs it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -224,13 +226,27 @@ pub fn in_air(ring: &Contour, left: &[Region], radius_mm: f64, tolerance_mm: f64
     let Some(on_ring) = ring.polyline().vertices().first().map(|v| v.point()) else {
         return false;
     };
+    let ring_bounds = ring.polyline().bounds();
     left.iter().all(|piece| {
+        // A piece whose bounds are the clearance and more from the ring's
+        // neither holds the ring's point nor comes near it: on a traced
+        // map most pieces are so.
+        if let (Some(r), Some(p)) = (ring_bounds, piece.outer().polyline().bounds()) {
+            let gap_mm = clear_mm + EPS_MM;
+            if p.min.x >= r.max.x + gap_mm
+                || p.max.x <= r.min.x - gap_mm
+                || p.min.y >= r.max.y + gap_mm
+                || p.max.y <= r.min.y - gap_mm
+            {
+                return true;
+            }
+        }
         // Far from every edge of the piece, the ring is wholly inside or
         // wholly outside it; one point tells which.
         !piece.contains_point(on_ring)
             && std::iter::once(piece.outer())
                 .chain(piece.holes())
-                .all(|edge| distance_mm(ring.polyline(), edge.polyline()) >= clear_mm)
+                .all(|edge| distance_at_least_mm(ring.polyline(), edge.polyline(), clear_mm))
     })
 }
 

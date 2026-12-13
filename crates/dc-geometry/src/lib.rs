@@ -57,8 +57,8 @@ pub use circle::{as_circle, fit_circle_kasa};
 pub use contour::Contour;
 pub use digest::Digest;
 pub use distance::{
-    Nearest, closest_points, distance_away_from_mm, distance_mm, meeting_points, nearest_point,
-    point_segment_distance_mm, segment_distance_mm,
+    Nearest, closest_points, distance_at_least_mm, distance_away_from_mm, distance_mm,
+    meeting_points, nearest_point, point_segment_distance_mm, segment_distance_mm,
 };
 pub use fill::{
     FillRule, ink_outline, ink_without_spaces, merge_fills, resolve_fill, spaces_between,

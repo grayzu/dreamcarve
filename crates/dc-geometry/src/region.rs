@@ -43,6 +43,17 @@ impl Region {
         self
     }
 
+    /// The bounds of [`Region::outer`], which hold the whole region, arcs
+    /// included, mm; made once with the region. `None` for an outer with
+    /// no vertex.
+    #[must_use]
+    pub fn bounds(&self) -> Option<Rect> {
+        match self.bounds.first() {
+            Some(bounds) => *bounds,
+            None => self.outer.polyline().bounds(),
+        }
+    }
+
     /// The outer boundary; always counter-clockwise.
     #[must_use]
     pub fn outer(&self) -> &Contour {

@@ -4,7 +4,7 @@
 //! Shortest distances between points, segments, and polylines, following
 //! arcs exactly rather than flattening them.
 
-use crate::point::{EPS_MM, Point, Vec2};
+use crate::point::{EPS_MM, Point, Rect, Vec2};
 use crate::polyline::{Arc, Polyline, Segment};
 use cavalier_contours::polyline::{PlineSegIntr, PlineVertex, pline_seg_intr};
 use std::f64::consts::TAU;
@@ -26,6 +26,56 @@ pub fn distance_mm(a: &Polyline, b: &Polyline) -> f64 {
         }
     }
     best_mm
+}
+
+/// Whether `a` and `b` are at least `least_mm` apart: the same answer as
+/// `distance_mm(a, b) >= least_mm`, without measuring the pairs of
+/// segments whose bounds (arc bulges included) are `least_mm` and
+/// [`EPS_MM`] apart or more, which cannot be nearer. `b`'s segments are
+/// sorted by their bounds' left edge, so each of `a`'s measures only those
+/// in reach along X: on two traced outlines of thousands of sides, a few
+/// pairs each instead of every pair.
+#[must_use]
+pub fn distance_at_least_mm(a: &Polyline, b: &Polyline, least_mm: f64) -> bool {
+    if !(least_mm.is_finite() && least_mm > 0.0) {
+        return distance_mm(a, b) >= least_mm;
+    }
+    // A touch within `EPS_MM` measures 0: a pair that far apart is still
+    // measured.
+    let reach_mm = least_mm + EPS_MM;
+    let mut others: Vec<(Rect, Segment)> = b.segments().map(|t| (bounds_of(t), t)).collect();
+    others.sort_by(|p, q| p.0.min.x.total_cmp(&q.0.min.x));
+    let widest_mm = others
+        .iter()
+        .map(|(r, _)| r.width_mm())
+        .fold(0.0_f64, f64::max);
+    for s in a.segments() {
+        let r = bounds_of(s);
+        // Those whose left edge is far enough left that their right edge
+        // may still be in reach, up to those whose left edge is out of it.
+        let first = others.partition_point(|(o, _)| o.min.x < r.min.x - reach_mm - widest_mm);
+        let last = others.partition_point(|(o, _)| o.min.x < r.max.x + reach_mm);
+        for (o, t) in others.get(first..last).unwrap_or(&[]) {
+            let apart = o.max.x <= r.min.x - reach_mm
+                || o.min.y >= r.max.y + reach_mm
+                || o.max.y <= r.min.y - reach_mm;
+            if !apart && segment_distance_mm(s, *t) < least_mm {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// The bounds of `segment`, arc bulge included.
+fn bounds_of(segment: Segment) -> Rect {
+    let mut rect = Rect::from_point(segment.start).including(segment.end);
+    if let Some(arc) = segment.arc() {
+        for extreme in arc.axis_extremes() {
+            rect = rect.including(extreme);
+        }
+    }
+    rect
 }
 
 /// Shortest distance between segments `s` and `t`, mm, following arcs; 0
@@ -368,6 +418,68 @@ mod tests {
 
     fn square(x: f64, y: f64, side_mm: f64) -> Polyline {
         Polyline::rect(Point::new(x, y), side_mm, side_mm)
+    }
+
+    /// A closed polyline of `points` (mm) with each side's `bulges`, up to
+    /// a quarter turn either way: lines and arcs.
+    fn wavy(points: &[(f64, f64)], bulges: &[f64]) -> Polyline {
+        let vertices = points
+            .iter()
+            .zip(bulges.iter().chain(std::iter::repeat(&0.0)))
+            .map(|(&(x, y), &b)| Vertex::new(x, y, b))
+            .collect();
+        Polyline::new(vertices, true)
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(256))]
+
+        /// `distance_at_least_mm` says what comparing `distance_mm` says,
+        /// for thresholds below, at and just either side of the true
+        /// distance and well above it, on polylines of lines and arcs:
+        /// the pairs it leaves unmeasured can never decide it.
+        #[test]
+        fn at_least_agrees_with_the_distance(
+            a in proptest::collection::vec((0.0..20.0f64, 0.0..20.0f64), 3..12),
+            b in proptest::collection::vec((0.0..30.0f64, 0.0..20.0f64), 3..12),
+            bulges_a in proptest::collection::vec(-0.4..0.4f64, 0..12),
+            bulges_b in proptest::collection::vec(-0.4..0.4f64, 0..12),
+            shift in 0.0..15.0f64,
+        ) {
+            let a = wavy(&a, &bulges_a);
+            let b_points: Vec<(f64, f64)> = b.iter().map(|&(x, y)| (x + shift, y)).collect();
+            let b = wavy(&b_points, &bulges_b);
+            let d = distance_mm(&a, &b);
+            for least in [0.0, 1e-12, 0.5 * d, d - 1e-7, d, d + 1e-7, d + 0.5, 50.0, f64::NAN] {
+                proptest::prop_assert_eq!(
+                    distance_at_least_mm(&a, &b, least),
+                    d >= least,
+                    "distance {} against {}", d, least
+                );
+            }
+        }
+    }
+
+    /// Two traced-looking rings 0.3 mm apart at one place: at least 0.29
+    /// apart, not at least 0.31, as the full measure says.
+    #[test]
+    fn at_least_finds_the_one_near_pair_of_long_outlines() {
+        let ring = |r: f64, n: usize| -> Polyline {
+            let vertices = (0..n)
+                .map(|i| {
+                    let t = TAU * i as f64 / n as f64;
+                    Vertex::line(r * t.cos(), r * t.sin())
+                })
+                .collect();
+            Polyline::new(vertices, true)
+        };
+        let inner = ring(10.0, 4000);
+        // A square round it touching within 0.3 mm of the ring on the right.
+        let outer = Polyline::rect(Point::new(-20.0, -20.0), 30.3, 40.0);
+        let d = distance_mm(&inner, &outer);
+        assert_approx_eq!(d, 0.3, 1e-6);
+        assert!(distance_at_least_mm(&inner, &outer, 0.29));
+        assert!(!distance_at_least_mm(&inner, &outer, 0.31));
     }
 
     #[test]

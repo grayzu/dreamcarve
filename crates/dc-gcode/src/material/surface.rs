@@ -396,6 +396,13 @@ impl Held {
             ),
             Self::Rough(_) => None,
         };
+        // Each level's area, and its bounds, the last block ended in: a
+        // block that starts where the last one ended is held to that area
+        // without finding it again (the Pocket checks' memo).
+        let mut last = match self {
+            Self::Rough(held) => vec![(None, None); held.levels.len()],
+            Self::Finish(_) => Vec::new(),
+        };
         let mut points_left = MOST_POINTS;
         for mv in moves {
             let off = || ExportError::OffMaterial {
@@ -438,7 +445,7 @@ impl Held {
                 }
                 (Self::Rough(held), _) => {
                     let path = project_path(mv, transform).ok_or_else(off)?;
-                    held.check(&block, path, slack, &mut points_left)?;
+                    held.check(&block, path, slack, &mut last, &mut points_left)?;
                 }
                 (Self::Finish(_), None) => return Err(defect("a surface's fine cells")),
             }
@@ -483,6 +490,10 @@ fn grown_by(region: &Region, by_mm: f64) -> Vec<Region> {
         .map(|(regions, _)| regions)
         .unwrap_or_default()
 }
+
+/// The area of a level's areas, and of its bounds, the last block held
+/// there ended in, and where ([`in_regions`]).
+type Memo = (Option<(usize, Point)>, Option<(usize, Point)>);
 
 /// What a block may differ from its toolpath move by, mm.
 #[derive(Debug, Clone, Copy)]
@@ -671,6 +682,8 @@ impl Rough {
         span: &OpSpan<'_>,
     ) -> Result<(), ExportError> {
         let top_mm = self.surface.stock_top_z_mm();
+        // The area of each level the last block ended in ([`in_regions`]).
+        let mut last: Vec<Option<(usize, Point)>> = vec![None; rest.len()];
         for mv in blocks
             .iter()
             .filter(|b| span.lines.contains(&b.line))
@@ -712,20 +725,21 @@ impl Rough {
             let path = project_path(mv, transform).ok_or_else(outside)?;
             let at_or_below = rest
                 .iter()
-                .filter(|level| level.z_mm <= lowest_mm + height_mm);
+                .zip(last.iter_mut())
+                .filter(|(level, _)| level.z_mm <= lowest_mm + height_mm);
             let held = if to.z < from.z - height_mm {
                 // A descent: into some level at or below it.
                 at_or_below
                     .into_iter()
-                    .any(|level| in_regions(&level.areas, path, S37_WALL_MM, None, &mut None))
+                    .any(|(level, last)| in_regions(&level.areas, path, S37_WALL_MM, None, last))
             } else {
                 // At a level: in that level's own centers (the highest
                 // at or below it, and any other at that height).
                 let mut at_or_below = at_or_below.peekable();
-                let level_mm = at_or_below.peek().map(|level| level.z_mm);
+                let level_mm = at_or_below.peek().map(|(level, _)| level.z_mm);
                 at_or_below
-                    .take_while(|level| level_mm.is_some_and(|z| level.z_mm >= z - height_mm))
-                    .any(|level| in_regions(&level.areas, path, S37_WALL_MM, None, &mut None))
+                    .take_while(|(level, _)| level_mm.is_some_and(|z| level.z_mm >= z - height_mm))
+                    .any(|(level, last)| in_regions(&level.areas, path, S37_WALL_MM, None, last))
             };
             if !held {
                 return Err(outside());
@@ -735,12 +749,14 @@ impl Rough {
     }
 
     /// S23 to S25 on one block of a rough, straight or an arc, whose
-    /// path in plan is `path`.
+    /// path in plan is `path`; `last` holds, for each level, the area and
+    /// the bounds the last block held there ended in ([`in_regions`]).
     fn check(
         &self,
         block: &Cut<'_>,
         path: Segment,
         slack: Slack,
+        last: &mut [Memo],
         points_left: &mut u64,
     ) -> Result<(), ExportError> {
         let surface = &self.surface;
@@ -758,15 +774,16 @@ impl Rough {
         let at_or_below = self
             .levels
             .iter()
-            .filter(|level| level.z_mm <= lowest.z + slack.height_mm);
+            .zip(last.iter_mut())
+            .filter(|(level, _)| level.z_mm <= lowest.z + slack.height_mm);
         let mut in_bounds = false;
         let mut held = false;
-        for level in at_or_below {
-            if in_regions(&level.areas, path, clearance_mm, None, &mut None) {
+        for (level, (in_area, in_bound)) in at_or_below {
+            if in_regions(&level.areas, path, clearance_mm, None, in_area) {
                 held = true;
                 break;
             }
-            in_bounds = in_bounds || in_regions(&level.bounds, path, clearance_mm, None, &mut None);
+            in_bounds = in_bounds || in_regions(&level.bounds, path, clearance_mm, None, in_bound);
         }
         if !held {
             return Err(if in_bounds {
