@@ -3,14 +3,17 @@
 **Status:** accepted 2026-12-13. The maintainer agreed the four open
 questions' recommendations, changing the fourth: a cleanup after
 roughing, on a Waterline too, treats the walls a rest rough opens as
-roughed (232).
+roughed (232). Amended 2026-12-14 with *What a rough could not reach*
+(244–247, acceptance 271–275, slice 69), the design the maintainer
+approved that day; its sub-decisions are proposed.
 **Augments:** `functional.md` (143 Surface Rough, 145 boundary, 147 kept
 material, 148 warnings, S23–S27), `contour-heightmap.md` (175: the
 rough's levels at the terraces), `two-sided.md` (sides),
 `twins-and-through.md` (188–199: twins) and the phase 2 Pocket's rest
 machining (`phase-2/functional.md` 13, S14; `phase-2/design.md`,
-"Algorithms → Pocket", step 3). Numbering: capabilities 224–232,
-acceptance tests 249–257, safety rule S37, slices 62–64.
+"Algorithms → Pocket", step 3). Numbering: capabilities 224–232
+and 244–247, acceptance tests 249–257 and 271–275, safety rule S37,
+slices 62–64 and 69.
 **Delivered as:** part of `v0.7.1`.
 
 ## Where this comes from
@@ -128,11 +131,9 @@ again when an earlier one changes (`dc-app/src/generation.rs:225`).
      from the level above it, inside what it has just cut (S37).
      Where an inlet's tool-center area at a level is thinner than a
      tenth of the tool's diameter (an inlet narrower than 1.1 × the
-     bit), the bit cuts a full-width slot: a **Hint**,
-     `rest_rough_slots`, once, with the number of places and the
-     deepest, saying the tool's own feed and step-down are used. Not a
-     warning: a slot is the normal way into an inlet, and nothing is
-     invented.
+     bit), the bit cuts a full-width slot with the tool's own feed and
+     step-down. (The Hint `rest_rough_slots` that said so is retired:
+     247.)
 
 228. **What it relies on.** A rest rough assumes the earlier rough was
      cut first. **It relies on that rough for how much it cuts, never
@@ -155,7 +156,8 @@ again when an earlier one changes (`dc-app/src/generation.rs:225`).
      Warnings: `rest_of_clears_nothing` when nothing left is within
      reach of its tool at any level. That is always the case when
      `r + a ≥ R + A`, and the message then says the tool is not
-     smaller than the earlier one's. Hint: `rest_rough_slots` (227).
+     smaller than the earlier one's. (Hint `rest_rough_slots`: retired,
+     247.)
      Today's surface warnings apply unchanged (`surface_no_room` when
      its tool fits at no level, `surface_frees_model`, and so on).
 
@@ -286,7 +288,7 @@ exactly the two bits' diameters, where a test rests on rounding) and
 255. **Problems** (224, 229). Disabled, deleted, later, other side,
      other targets, or not a Surface Rough: an error by name. A tool no
      smaller gives `rest_of_clears_nothing` and no moves. An inlet 1.05×
-     the small bit wide gives `rest_rough_slots`. A chain of three cuts what the
+     the small bit wide is cut as a slot, with no hint (247). A chain of three cuts what the
      last tool can reach and nothing more (250 with the 1/16 in bit).
      A twin rests on the twin.
 256. **Nothing else changes.** Every committed program, golden and
@@ -326,3 +328,181 @@ Machining** says a Surface Rough may rest too.
 | 2 | Chains of rests | Allowed, each on its predecessor (the union, 230); or one level of rest only | **Allowed** (1/4 → 1/8 → 1/16 in), each resting on everything the earlier ones in its chain reached (230). |
 | 3 | *Add rest rough* as one step | One step that asks only for the tool (225); or only the Rest of field | **One step** that asks only for the tool, alongside the Rest of choice (225). |
 | 4 | Wall clean-up after a rest rough | Leave 146 as it is; or let *After roughing ▸ Walls* also follow the rest rough's walls | **Changed** from the draft's "leave it for now": the cleanup after roughing, on a Waterline too, treats the walls a rest rough opens as roughed (232, 257). |
+
+## What a rough could not reach (amended 2026-12-14)
+
+**Where this comes from.** On the traced layered map above, the
+maintainer built a 1/8 in rest rough and found it reached little more
+than the 1/8 in finish did; a 1/16 in one reached much more. Nothing
+said so before it was built. They asked: "Can the roughing pass tell
+the user the narrowest widths that it could not reach to help the user
+know what bit they should use for rest of?", and approved this design
+("sounds perfect"). Not the narrowest width: an inlet tapers to a
+point, so the narrowest unreached width is near zero on any map.
+Instead, how much is left, and how much of it each smaller bit would
+reach.
+
+244. **Left unreached, on every Surface Rough.** Under its *Rest of*
+     row the panel of every Surface Rough reads, for example,
+     "Left unreached: 750 mm² in 309 places". The figure is defined
+     so:
+     - *At a level.* At each level `z_k` of its chain's first rough
+       (its own levels when it rests on none; 226, 230), what it left
+       is 226's `Left_k`: its own area at that level, `L_k`, less its
+       opening by its own radius and Leave across, `r + a`, made as
+       `rest::left_of` makes it (reached short by 0.01 mm, then opened
+       by 0.02 mm). A rest rough's own figure is the same rule with its
+       own bit: what a rest of it would rest on, which by 230 is what
+       none of its chain reached.
+     - *Seen from above.* The levels are joined in plan: a point is
+       unreached when it is unreached at any level. Area and places
+       then mean what a user sees from above, a column of uncut stock
+       counted once whatever its depth (proposed, sub-decision 1).
+     - *Places.* The joined area's connected pieces. A piece under
+       0.1 mm² (the corner a 1.4 mm bit leaves where two walls meet
+       square) is the booleans' rounding: it counts neither in the
+       area nor as a place (sub-decision 2).
+     - *With several targets*, each is taken on its own, as a rest
+       rough of it (by area) cuts them; the pieces of all are joined.
+     The skin the rough leaves on a wall it reached (its Leave across)
+     counts as reached, as in 226. The area is shown in mm² to the
+     nearest whole one, or in in² to two decimals when the display
+     units are inches or feet; "1 place" for one. With nothing left:
+     "Nothing left unreached". While it is worked out: "Left
+     unreached: working it out…". When it cannot be worked out (an
+     error stops the rough) nothing is shown: the rough's own problem
+     says why.
+
+245. **What each smaller bit would reach, where a rest tool is
+     chosen.** *Add rest rough* (225) lists, before anything else, the
+     candidate bits, each with the share of what the rough leaves that
+     its rest rough would reach: "1/8 in end mill: 58 % of what is
+     left", while worked out "1/8 in end mill: working it out…".
+     - *The candidates* are the cutters a rest rough may use, end
+       mills and ball noses (224), smaller than the rough's bit: the
+       project's tools and the tool library's. A library tool of the
+       same kind and diameter as a candidate already listed is left
+       out; a library tool is marked "(library)" and, when chosen, is
+       added to the project and the rest rough made with it, in one
+       undo step. The list keeps the eight largest, largest first:
+       the next size down is the one tried first (sub-decision 4).
+       The project's other end mills and ball noses follow, after a
+       separator, as 225 has them.
+     - *The share* is worked out by the rule the rest rough's
+       generator uses, for the rest rough *Add rest rough* would make
+       with that bit (every setting copied, the rough's Leave across
+       and down among them; by area): at each of the chain's first
+       rough's levels, its tool centers there (226: its own area inset
+       by its `r + a`, kept within `r` of `Left_k`), grown by `r + a`,
+       are taken from `Left_k`; what remains, joined in plan and
+       without pieces under 0.1 mm², is what it would leave. The share
+       is the area of the read-out (244) not in that, over the
+       read-out's area, to the nearest whole percent. It is 100 % only
+       when nothing would be left: 99.5 % and up shows 99 %
+       (sub-decision 5).
+     - In a rest rough's own panel, its **Tool** picker shows the same
+       share after each candidate of the project's tools, with that
+       rest rough's own settings and the rough it rests on.
+     - With nothing left unreached the menu says "Nothing left
+       unreached" at its top and lists the bits without a share.
+
+246. **Worked out on demand, off the window's thread.** Nothing of 244
+     or 245 is worked out while generating, and generating does not
+     wait for it. The read-out is worked out while a Surface Rough's
+     panel is open; a share while the menu or the picker that shows it
+     is open. Each runs on a worker thread of its own beside
+     generation's, at most three at once (sub-decision 6), and is
+     stopped as soon as nothing shows it any more (the panel or menu
+     closed, the project changed): the engine asks between levels.
+     Each result is kept against a digest of everything it reads (the
+     rough's generation digest, which covers every operation before
+     it, its tools and its models; for a share, also the rest rough's
+     record and the bit's), so reopening the panel shows it at once,
+     and any change to those inputs works it out again. The window
+     keeps the last 64 results. **Time:** on the maintainer's traced
+     map (309 × 206 mm, eight terraces, a level's outline of over
+     11,000 sides) the read-out took about 6 s and each bit about 5 s
+     on their machine; on the generated dense shore each takes under
+     a second, and the test holds it to 20 s in a test build.
+
+247. **The command line, and the slot hint retired.** The command
+     line is unchanged: `check`, `export` and `simulate` print nothing
+     new. A `dreamcarve tools reach` command would need the operation,
+     the bits and a library path, and print a table nothing else in
+     the CLI prints; it is left for later (the window only,
+     sub-decision 7). The Hint `rest_rough_slots` (227, 229) is
+     retired: the number of places it gave counted pieces of
+     rest-center area, and connected leftovers along one shore merged
+     into one place, so it misled. Its code is no longer raised by
+     anything; `Messages` drops its row; `Tier::of_warning_code` no
+     longer names it (an unknown code is a warning, as any other). The
+     Surface Rough guide page says, in one sentence, to take a slot
+     barely wider than the bit gently: a lighter step-down or feed.
+     The generated *Project checks* page lists validation problems
+     only and is unchanged.
+
+### Acceptance tests (amended 2026-12-14)
+
+Fixtures are generated: the cove map of 249–257 (inlets 0.4×, 0.9×,
+1.5× and 2.5× of the 6.35 mm end mill, 4, 8 and 12 mm deep); the
+layered-map sweep's generator (`contour_shore.rs`) with channels at
+those four widths, and its dense shore (a level's outline over 11,000
+sides), each roughed with the maintainer's settings (Leave across and
+down 0.32 mm); and the mesh of three blocks with a 4 mm and a 2.5 mm
+slot. The independent measure is the simulation: each operation's own
+toolpath cut with a flat cutter as wide as its bit and twice its Leave
+across (its reach, skin included), on cells 0.1 or 0.15 mm, a cell
+counted as left when it stands more than the Leave down and 0.05 mm
+over the surface.
+
+271. **The read-out is what stands after the rough.** On each map the
+     read-out's area (on the map's page) equals the simulated cells
+     left after the rough alone within 5 % and half a cell along every
+     edge of the pieces. On the mesh it equals the exact figure, the
+     two slots less the caps the 6.95 mm reach takes from their mouths
+     (190.78 mm²), within 0.5 %, in 2 places. A 0.4× and a 0.9× cove's
+     middle are unreached, a 1.5× and a 2.5× cove's are not.
+272. **The share is what the rest rough reaches.** For 3.175, 2,
+     1.5875 and 1 mm end mills on each map, the share worked out
+     before the rest rough is made equals the share of the simulated
+     cells left after the rough that building that rest rough and
+     cutting it after the rough lowers, within two percentage points.
+     On the mesh, the 3.175 mm bit's share is the exact 61.1 % (the
+     4 mm slot's leftover reached whole, none of the 2.5 mm slot's)
+     within one point, and the 1.5875 mm bit's 99 % or more.
+273. **The list.** With ten smaller end mills and ball noses in the
+     project and the library, *Add rest rough* lists the eight largest,
+     largest first, then the others; a library duplicate of a project
+     tool is not listed; a library tool chosen adds the tool and the
+     rest rough in one undo step.
+274. **On demand, cancelled, cached.** Generating every operation of a
+     project with a Surface Rough works out no read-out and no share.
+     A read-out asked for and then no longer asked for is stopped, and
+     stops within one level's work. Asked again with nothing changed,
+     the kept result is shown with no work; after the rough's Leave
+     across changes, the read-out is worked out again. On the dense
+     shore the read-out and each share take at most 20 s in a test
+     build.
+275. **The window, and nothing else changes.** A Surface Rough's
+     panel shows "Left unreached: … in … places" once worked out, and
+     *Add rest rough* shows "…: …% of what is left" after each
+     candidate. No build raises `rest_rough_slots`. Every committed
+     project, program and golden is byte-identical.
+
+### Slice
+
+| # | Slice (test first: its acceptance tests fail first) | Needs |
+| --- | --- | --- |
+| 69 | `dc-cam` `surface/rough/rest/reach.rs` (the read-out and the share), `Setup::with_tool`, `Surface::of_rough_with`; `dc-job::reach`; `dc-app::reach` (the asks, the digest keys, the cache) and the candidates; the shell's reach worker; the panel's line, the menu's and the picker's shares; `rest_rough_slots` retired; the book; 271–275 | 62–64 |
+
+### Sub-decisions (proposed)
+
+| # | Sub-decision | Why |
+| --- | --- | --- |
+| 1 | Levels joined in plan: unreached at any level | a column of stock counted once is what a user sees from above; a sum over levels counts one inlet once per level |
+| 2 | A place is a piece of at least 0.1 mm² | drops the booleans' slivers, keeps every corner a bit of 1.4 mm or more leaves |
+| 3 | The read-out shows while the panel is open, not in the list or the Warnings drawer | it is advice about one rough, worked out on demand |
+| 4 | End mills and ball noses smaller than the rough's, project and library, the eight largest, largest first | the cutters a rest rough takes; the next size down is the usual choice, and a long menu is no help |
+| 5 | The share by the generator's own rule, for the rest rough *Add rest rough* makes | the number then is what building it gives; whole percents, never 100 % while anything is left |
+| 6 | At most three worked out at once | a menu of eight bits on a large map otherwise takes most of a minute |
+| 7 | No CLI command now | `check` and `simulate` stay as they are; a command can come with a use for it |
