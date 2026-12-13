@@ -533,14 +533,10 @@ pub fn unreached_line(
         }
         Shown::Ready(unreached) => {
             let area = area_said(unreached.area_mm2, units);
-            Some(if unreached.places == 1 {
-                strings.fmt(StrKey::EditorUnreachedOne, &[("area", &area)])
-            } else {
-                strings.fmt(
-                    StrKey::EditorUnreached,
-                    &[("area", &area), ("places", &unreached.places.to_string())],
-                )
-            })
+            Some(strings.fmt(
+                StrKey::EditorUnreached,
+                &[("area", &area), ("places", &unreached.places.to_string())],
+            ))
         }
     }
 }

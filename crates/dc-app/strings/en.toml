@@ -1184,8 +1184,7 @@ through_cut_no_allowance = "Through cut: stops at the stock bottom. Set a Throug
 lifting_hint = "Lifting between passes: about {lifting} min of {total}. Both ways links most passes."
 # Under a Surface Rough's Rest of: what its bit left unreached (rest-rough
 # addendum, capability 244), worked out while the panel is open.
-unreached = "Left unreached: {area} in {places} places"
-unreached_one = "Left unreached: {area} in 1 place"
+unreached = "Left unreached: {area} in {places} {places|place|places}"
 unreached_none = "Nothing left unreached"
 unreached_working = "Left unreached: working it out…"
 rough_raster_direction = "Raster lines are cut back and forth whatever the Direction; it sets the rings along the walls."
