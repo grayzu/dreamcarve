@@ -27,6 +27,7 @@ pub(crate) mod operations;
 pub(crate) mod picture;
 pub(crate) mod project;
 pub(crate) mod properties;
+pub(crate) mod reach;
 pub(crate) mod result;
 pub(crate) mod side;
 pub(crate) mod simulate;

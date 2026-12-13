@@ -12,6 +12,7 @@ pub(crate) mod header;
 pub mod links;
 pub(crate) mod menu;
 pub(crate) mod rail;
+pub(crate) mod reach_worker;
 pub(crate) mod sim_worker;
 pub(crate) mod status;
 pub mod theme;

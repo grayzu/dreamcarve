@@ -331,11 +331,29 @@ impl<'p> Setup<'p> {
         if op.targets.is_empty() {
             return Err(CamError::SurfaceNoTargets { op: op.id.clone() });
         }
+        // The targets before the tool, in upstream's order.
+        for target in &op.targets {
+            target_heights(project, &op.id, target)?;
+        }
+        let tool = tool_of(project, &op.id, &op.tool)?;
+        Self::with_tool(project, op, tool)
+    }
+
+    /// [`Setup::of`] with `tool` in place of the one `op` names, which
+    /// need not be in the project: a bit a rest rough would be cut with
+    /// (rest-rough spec, capability 246).
+    fn with_tool(
+        project: &'p Project,
+        op: &SurfaceRoughOp,
+        tool: &'p Tool,
+    ) -> Result<Self, CamError> {
+        if op.targets.is_empty() {
+            return Err(CamError::SurfaceNoTargets { op: op.id.clone() });
+        }
         let mut heights = Vec::with_capacity(op.targets.len());
         for target in &op.targets {
             heights.push((target, target_heights(project, &op.id, target)?));
         }
-        let tool = tool_of(project, &op.id, &op.tool)?;
         let rates = rates_of(tool)?;
         if !matches!(tool.cutter, ToolKind::EndMill | ToolKind::BallNose) {
             return Err(CamError::SurfaceRoughCutter {
@@ -1326,6 +1344,7 @@ fn check_level(setup: &Setup<'_>, op: &SurfaceRoughOp, level: &CutLevel) -> Resu
 
 mod rest;
 pub(super) use rest::root_of;
+pub use rest::{PLACE_MIN_MM2, Unreached, rest_reach_share, surface_unreached};
 pub use rest::{RestCentres, surface_rest_centres};
 
 #[cfg(test)]

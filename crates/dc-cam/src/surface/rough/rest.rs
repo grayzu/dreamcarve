@@ -40,13 +40,8 @@ use crate::surface::Surface;
 use crate::surface::boundary::{self, BOUNDARY_TOLERANCE_MM};
 use crate::toolpath::{Move, MoveKind, Toolpath};
 use crate::warning::Warning;
-use dc_geometry::{EPS_MM, Point, Point3, Region, area_mm2, difference, nearest_point, union};
+use dc_geometry::{EPS_MM, Point, Point3, Region, difference, nearest_point, union};
 use dc_project::{Operation, OperationId, Project, SurfaceOrder, SurfaceRoughOp};
-
-/// A rest-center region at a level that holds no disc of this part of
-/// the tool's diameter in radius is a slot: an inlet narrower than 1.1
-/// times the tool (capability 227).
-const SLOT_FRACTION: f64 = 0.05;
 
 /// How much nearer the models the rough rested on is taken to reach
 /// than its tool and radial leave allow, mm. The ring round a model is
@@ -316,20 +311,6 @@ fn left_of(clearable: &[Region], reach_mm: f64) -> Vec<Region> {
         return raw;
     }
     boundary::grown(&boundary::inset(&raw, OPENING_MM), OPENING_MM)
-}
-
-/// Whether a rest-center region holds a part narrower than twice
-/// `half_mm` over a length of at least `length_mm`: what is left of it
-/// once opened by `half_mm` is at least `half_mm · length_mm` smaller.
-fn has_slot(region: &Region, half_mm: f64, length_mm: f64) -> bool {
-    let one = std::slice::from_ref(region);
-    let opened = boundary::grown(&boundary::inset(one, half_mm), half_mm);
-    let thin = if opened.is_empty() {
-        one.to_vec()
-    } else {
-        difference(one, &opened, BOUNDARY_TOLERANCE_MM)
-    };
-    area_mm2(&thin) >= half_mm * length_mm
 }
 
 /// The rest centers of one level: its area nested, each region's tool
@@ -664,9 +645,6 @@ pub(super) fn rough(
     let mut entry_warnings = EntryWarnings::default();
     let (mut had_room, mut found) = (false, false);
     let mut cut_parts: Vec<(ShapeRef, Vec<RestLevel>)> = Vec::new();
-    // Slots: the part, a point of each thin rest-center region and its
-    // depth.
-    let mut slots: Vec<(usize, Point, f64)> = Vec::new();
     for part in &parts {
         let shape = shape_of(project, &part.part)?;
         let mut anchor: Option<Point> = None;
@@ -712,18 +690,6 @@ pub(super) fn rough(
                 blocks,
             };
             check_level(&setup, op, &cut)?;
-            let slot_mm = SLOT_FRACTION * setup.tool.diameter_mm;
-            for region in &cut.centres {
-                if has_slot(region, slot_mm, setup.tool.diameter_mm)
-                    && let Some(v) = region.outer().polyline().vertices().first()
-                {
-                    slots.push((
-                        cut_parts.len(),
-                        v.point(),
-                        part.surface.stock_top_z_mm() - area.level.z_mm,
-                    ));
-                }
-            }
             levels.push(RestLevel {
                 z_mm: area.level.z_mm,
                 centres: cut.centres,
@@ -769,20 +735,13 @@ pub(super) fn rough(
     // The inlets and the blocks in the order they are sequenced.
     let mut blocks = Vec::new();
     let mut checked: Vec<(f64, Vec<Region>)> = Vec::new();
-    let mut slot_inlets: Vec<usize> = Vec::new();
     let mut inlet_count = 0_usize;
-    for (index, (shape, levels)) in cut_parts.into_iter().enumerate() {
+    for (shape, levels) in cut_parts {
         let all: Vec<Region> = levels
             .iter()
             .flat_map(|l| l.centres.iter().cloned())
             .collect();
         let inlets = union(&all, &[], BOUNDARY_TOLERANCE_MM);
-        for (_, p, _) in slots.iter().filter(|(part, _, _)| *part == index) {
-            let inlet = inlet_count + inlet_of(&inlets, *p);
-            if !slot_inlets.contains(&inlet) {
-                slot_inlets.push(inlet);
-            }
-        }
         for level in &levels {
             checked.push((level.z_mm, level.centres.clone()));
         }
@@ -842,18 +801,6 @@ pub(super) fn rough(
             }
         }
     }
-    if !slot_inlets.is_empty() {
-        let deepest_mm = slots.iter().map(|(_, _, d)| *d).fold(0.0_f64, f64::max);
-        push_once(
-            &mut warnings,
-            Warning::RestRoughSlots {
-                op: op.id.clone(),
-                places: slot_inlets.len(),
-                deepest_mm,
-            },
-        );
-    }
-
     let ctx = OpContext::new(
         project,
         &op.id,
@@ -933,6 +880,9 @@ pub(crate) fn check_moves(
     }
     None
 }
+
+mod reach;
+pub use reach::{PLACE_MIN_MM2, Unreached, rest_reach_share, surface_unreached};
 
 #[cfg(test)]
 mod tests;

@@ -545,15 +545,7 @@ fn list_row(ui: &mut Ui, state: &FrameState<'_>, row: &ListRow, out: &mut Vec<Ac
         let tools = dc_app::operations::rest_rough_tools(state.app.project(), &row.id);
         if !tools.is_empty() {
             ui.menu_button(strings.get(StrKey::OperationsAddRestRough), |ui| {
-                for (tool, name) in tools {
-                    if ui.button(name).clicked() {
-                        out.push(Action::run(Command::AddRestRough {
-                            of: row.id.clone(),
-                            tool,
-                        }));
-                        ui.close();
-                    }
-                }
+                rest_rough_items(ui, state, &row.id, tools, out);
             });
         }
         // In a two-sided project, to the other side with its settings
@@ -755,6 +747,73 @@ fn list_row(ui: &mut Ui, state: &FrameState<'_>, row: &ListRow, out: &mut Vec<Ac
 /// The status cell (section 7): the spinner, a warning count, the error
 /// mark, or nothing (`widgets::status`, a tool's row's marks too).
 /// Hovering it names what it shows.
+/// *Add rest rough*'s list for Surface Rough `of` (rest-rough addendum,
+/// capabilities 244 and 245): what the rough left unreached, then the
+/// smaller bits of the project and the library, each with the share of
+/// that its rest rough would reach, worked out while the list is open;
+/// then the project's other bits, `tools` (capability 225).
+fn rest_rough_items(
+    ui: &mut Ui,
+    state: &FrameState<'_>,
+    of: &OperationId,
+    tools: Vec<(dc_project::ToolId, String)>,
+    out: &mut Vec<Action>,
+) {
+    use dc_app::reach::{self, Ask, Shown};
+    let strings = state.app.strings();
+    let project = state.app.project();
+    crate::panels::reach::ask(ui.ctx(), Ask::Unreached(of.clone()));
+    let unreached = state.app.reach_unreached(of);
+    if let Some(line) = reach::unreached_line(strings, project.display_units, &unreached) {
+        muted(ui, &line);
+    }
+    let nothing_left = matches!(&unreached, Shown::Ready(u) if u.regions.is_empty());
+    let candidates = reach::candidates(project, state.tool_library, of);
+    for candidate in &candidates {
+        let shown = match reach::candidate_ask(project, of, candidate) {
+            Some(ask) if !nothing_left => {
+                let shown = match &ask {
+                    Ask::Share { rest, tool } => state.app.reach_share(rest, tool),
+                    Ask::Unreached(_) => Shown::Unavailable,
+                };
+                crate::panels::reach::ask(ui.ctx(), ask);
+                shown
+            }
+            _ => Shown::Unavailable,
+        };
+        let label = reach::share_label(
+            strings,
+            &candidate.tool.name,
+            candidate.library.is_some(),
+            &shown,
+        );
+        if ui.button(label).clicked() {
+            out.push(Action::run(reach::add_command(of, candidate)));
+            ui.close();
+        }
+    }
+    let others: Vec<_> = tools
+        .into_iter()
+        .filter(|(id, _)| {
+            !candidates
+                .iter()
+                .any(|c| c.library.is_none() && &c.tool.id == id)
+        })
+        .collect();
+    if !others.is_empty() && !candidates.is_empty() {
+        ui.separator();
+    }
+    for (tool, name) in others {
+        if ui.button(name).clicked() {
+            out.push(Action::run(Command::AddRestRough {
+                of: of.clone(),
+                tool,
+            }));
+            ui.close();
+        }
+    }
+}
+
 fn status_cell(ui: &mut Ui, state: &FrameState<'_>, rect: Rect, row: &ListRow) {
     let strings = state.app.strings();
     match row.status {

@@ -667,6 +667,18 @@ fn render(
             row::line(ui, note.alert, &note.text);
         }
     }
+    // What a Surface Rough's bit left unreached, under its Rest of
+    // (rest-rough addendum, capability 244): worked out off this thread
+    // while the panel shows it.
+    if row.key == "rest_of" && matches!(cx.op, Operation::SurfaceRough(_)) {
+        crate::panels::reach::ask(ui.ctx(), dc_app::reach::Ask::Unreached(cx.op.id().clone()));
+        let shown = cx.app.reach_unreached(cx.op.id());
+        if let Some(line) =
+            dc_app::reach::unreached_line(cx.strings, cx.project.display_units, &shown)
+        {
+            row::hint(ui, &line);
+        }
+    }
     // What lifting between passes costs, under a Parallel finish's
     // Direction (both-ways addendum, capability 202).
     if row.key == "direction"
@@ -1823,6 +1835,37 @@ fn picker_row(ui: &mut Ui, cx: &Cx<'_>, tool: &Tool, chosen: bool, label: &str) 
     response.on_hover_text(label)
 }
 
+/// The ask for `tool`'s share in the Tool picker of a rest rough: the
+/// rest rough with `tool`, when `tool` is an end mill or a ball nose
+/// smaller than the bit of the rough it rests on (rest-rough addendum,
+/// capability 245); `None` for any other picker or tool.
+fn rest_share_ask(cx: &Cx<'_>, slot: &Slot<'_>, tool: &Tool) -> Option<dc_app::reach::Ask> {
+    let Operation::SurfaceRough(rest) = cx.op else {
+        return None;
+    };
+    let of = rest.rest_of.as_ref()?;
+    if slot.key() != "tool" {
+        return None;
+    }
+    // With nothing left there is no share to give.
+    if matches!(
+        cx.app.reach_unreached(of),
+        dc_app::reach::Shown::Ready(u) if u.regions.is_empty()
+    ) {
+        return None;
+    }
+    let fits = dc_app::reach::candidates(cx.project, None, of)
+        .iter()
+        .any(|c| c.tool.id == tool.id);
+    fits.then(|| dc_app::reach::Ask::Share {
+        rest: Box::new(dc_project::SurfaceRoughOp {
+            tool: tool.id.clone(),
+            ..rest.clone()
+        }),
+        tool: Box::new(tool.clone()),
+    })
+}
+
 /// The tool picker: the current tool, opening a popover of `offered` (the
 /// project's tools that fit: V-bits for a carve, end mills for a clearing
 /// pass), its last row *Add from library…* (section 8: a popover, never
@@ -1913,10 +1956,33 @@ fn tool_picker(
         let body = TextStyle::Body.resolve(ui.style());
         let small = TextStyle::Small.resolve(ui.style());
         let units = cx.project.display_units;
-        let widest = offered
+        // In a rest rough's picker, each smaller bit's share of what the
+        // rough it rests on left (rest-rough addendum, capability 245),
+        // worked out while the picker is open.
+        let labels: Vec<String> = offered
             .iter()
             .map(|tool| {
                 let name = tool_text(cx.strings, cx.project, tool);
+                match rest_share_ask(cx, slot, tool) {
+                    Some(ask) => {
+                        let shown = match &ask {
+                            dc_app::reach::Ask::Share { rest, tool } => {
+                                cx.app.reach_share(rest, tool)
+                            }
+                            dc_app::reach::Ask::Unreached(_) => dc_app::reach::Shown::Unavailable,
+                        };
+                        crate::panels::reach::ask(ui.ctx(), ask);
+                        dc_app::reach::share_label(cx.strings, &name, false, &shown)
+                    }
+                    None => name,
+                }
+            })
+            .collect();
+        let widest = offered
+            .iter()
+            .zip(&labels)
+            .map(|(tool, name)| {
+                let name = name.clone();
                 let name_px = ui
                     .painter()
                     .layout_no_wrap(name, body.clone(), palette.text_primary)
@@ -1943,10 +2009,9 @@ fn tool_picker(
         let inner = widest.min(PICKER_MAX_PX).ceil();
         ui.set_min_width(inner);
         ui.set_max_width(inner);
-        for tool in offered {
+        for (tool, label) in offered.iter().zip(&labels) {
             let chosen = current.is_some_and(|c| c.id == tool.id);
-            let label = tool_text(cx.strings, cx.project, tool);
-            let item = picker_row(ui, cx, tool, chosen, &label);
+            let item = picker_row(ui, cx, tool, chosen, label);
             if item.clicked() {
                 commit(
                     ui,

@@ -49,6 +49,7 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Rect, Vec2, ViewportC
 use crate::keyboard::{self, Command as Shortcut};
 use crate::shell::dialogs::{Ask, Dialogs, Reply};
 use crate::shell::focus::{self, Region};
+use crate::shell::reach_worker::ReachWorker;
 use crate::shell::sim_worker::SimWorker;
 use crate::shell::worker::{self, Worker};
 use crate::shell::{files, header, rail, status, theme};
@@ -693,6 +694,13 @@ pub struct Shell {
     sim: SimView,
     /// The simulation thread.
     sim_worker: SimWorker,
+    /// What a Surface Rough could not reach, worked out off this thread
+    /// (rest-rough addendum, capability 246).
+    reach_worker: ReachWorker,
+    /// The tool library as last read, for the bits *Add rest rough*
+    /// offers (capability 245): read when the window opens and when the
+    /// Tool Library sheet closes.
+    tool_library: Option<dc_library::Library>,
     /// The generation thread.
     worker: Worker,
     /// Whether the Warnings drawer is open.
@@ -830,6 +838,8 @@ impl Shell {
             viewport: viewport::ViewportState::default(),
             sim: SimView::new(cc.wgpu_render_state.as_ref()),
             sim_worker,
+            reach_worker: ReachWorker::new(cc.egui_ctx.clone()),
+            tool_library: None,
             worker,
             warnings_open: false,
             note_target: None,
@@ -839,6 +849,7 @@ impl Shell {
             prefs_held: unread.is_some(),
             prefs_touched: false,
         };
+        shell.read_tool_library();
         shell.viewport.fit_on_next_frame();
         let opened = options.open.is_none_or(|path| shell.open_path(&path));
         // Said once, where it is seen: the status bar's message, which a
@@ -900,6 +911,23 @@ impl Shell {
     #[must_use]
     pub fn worker_busy(&self) -> bool {
         self.worker.busy()
+    }
+
+    /// Whether what a Surface Rough could not reach is being worked out,
+    /// or is asked for and not yet in (rest-rough addendum, capability
+    /// 246).
+    #[must_use]
+    pub fn reach_busy(&self) -> bool {
+        self.reach_worker.busy() || self.app.reach_busy()
+    }
+
+    /// Reads the tool library again, for *Add rest rough*'s bits: none
+    /// when there is no configuration or it cannot be read.
+    fn read_tool_library(&mut self) {
+        self.tool_library = self
+            .config
+            .as_ref()
+            .and_then(|paths| dreamcarve_shell::library::read(paths).ok().flatten());
     }
 
     /// Whether a simulation is being made, or will be once the toolpaths
@@ -2307,7 +2335,10 @@ impl Shell {
                         .choosing_for(op, key),
                 );
             }
-            Action::Library(panels::library::Request::Close) => self.library = None,
+            Action::Library(panels::library::Request::Close) => {
+                self.library = None;
+                self.read_tool_library();
+            }
             // The library's file dialogs are the shell's: it asks, and
             // hands the sheet the answer.
             Action::Library(panels::library::Request::Import) => {
@@ -2688,6 +2719,7 @@ impl Shell {
         // shows the reason.
         if adding && sheet.succeeded() {
             self.library = None;
+            self.read_tool_library();
         }
     }
 
@@ -3204,6 +3236,9 @@ pub(crate) struct FrameState<'a> {
     pub links: &'a super::links::Poller,
     /// The frame's time on the window's clock, seconds.
     pub now_s: f64,
+    /// The tool library as last read, for the bits *Add rest rough*
+    /// offers (rest-rough addendum, capability 245).
+    pub tool_library: Option<&'a dc_library::Library>,
 }
 
 impl FrameState<'_> {
@@ -3342,6 +3377,7 @@ impl eframe::App for Shell {
             export: &self.export,
             links: &self.links,
             now_s,
+            tool_library: self.tool_library.as_ref(),
         };
         focus::mark(ui, Region::Header);
         regions.push((Region::Header, header::bar(ui, &state, &mut actions)));
@@ -3518,6 +3554,12 @@ impl eframe::App for Shell {
         {
             ctx.request_repaint_after(worker::POLL);
         }
+        // What a rough could not reach: what the panels showed this frame
+        // is what is wanted; the rest is stopped (rest-rough addendum,
+        // capability 246). Its threads wake the window when done.
+        let asks = panels::reach::take(&ctx);
+        self.app.want_reach(&asks);
+        self.reach_worker.tick(&mut self.app);
         self.update_title(&ctx);
         self.record_window(&ctx);
         // Once a drag is over: a panel divider writes once, not per frame.

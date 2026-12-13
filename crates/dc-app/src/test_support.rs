@@ -71,6 +71,26 @@ impl Harness {
         }
     }
 
+    /// Works out, inline, everything the window asked to be worked out
+    /// of what roughs could not reach ([`App::want_reach`]): what the
+    /// shell's reach worker does, on this thread. Returns how many jobs
+    /// ran.
+    pub fn reach(&mut self) -> usize {
+        let mut ran = 0;
+        loop {
+            let jobs = self.app.reach_jobs(usize::MAX);
+            if jobs.is_empty() {
+                return ran;
+            }
+            let project = self.app.project().clone();
+            for job in jobs {
+                let answered = crate::reach::execute(&project, &job, &mut || false);
+                self.app.accept_reach(answered);
+                ran += 1;
+            }
+        }
+    }
+
     /// The merged findings ([`App::warnings`]).
     #[must_use]
     pub fn warnings(&self) -> &[Finding] {

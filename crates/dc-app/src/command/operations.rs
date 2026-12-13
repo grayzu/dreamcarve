@@ -6,9 +6,7 @@
 //! operation kind shares, which tool an operation uses, and the field an
 //! edit changed, for its label.
 
-use dc_project::{
-    InstanceId, Operation, OperationId, Project, SurfaceOrder, SurfaceRoughOp, ToolId,
-};
+use dc_project::{InstanceId, Operation, OperationId, Project, SurfaceRoughOp, ToolId};
 
 use crate::error::CommandError;
 use crate::strings::{StrKey, Strings};
@@ -135,14 +133,15 @@ pub(super) fn add_rest_rough(
     } else {
         name
     };
+    // As the share *Add rest rough* shows was worked out for
+    // (`dc_job::reach::rest_rough_of`).
     let rest = SurfaceRoughOp {
-        id: OperationId::new(super::instances::next_free_id(&taken_ids, "op")),
         name,
-        tool: tool.clone(),
-        rest_of: Some(rough.id.clone()),
-        order: SurfaceOrder::ByArea,
-        twin: None,
-        ..rough.clone()
+        ..dc_job::reach::rest_rough_of(
+            rough,
+            tool,
+            OperationId::new(super::instances::next_free_id(&taken_ids, "op")),
+        )
     };
     let mut next = project.clone();
     next.operations

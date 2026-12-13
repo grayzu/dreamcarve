@@ -205,3 +205,43 @@ empty and nothing changes. `dc-job`'s `rough_cleared` skips a rest rough
 | 62 | `dc-project` model, migrate (`rest_rough.rs`), validate; `dc-cam` `pocket/level.rs`, `surface/rough.rs`, `surface/rough/rest.rs`, `error.rs`, `warning.rs` | `dc-cam/src/surface/rough/rest/tests.rs`: levels, leftover, zero recut, after-both, chains, slots, clears nothing, safe on uncut stock (generator side); `dc-project` round trip and v33 refusal; `dc-job/tests/rest_rough.rs`: the generated maps (inlets 0.4×–2.5×), the 252 fraction, simulation after both, regeneration |
 | 63 | `dc-gcode` `material/surface.rs`, `error.rs`, `emit.rs`; `dc-job` `report.rs`, `build.rs`, `build/surface.rs`; `dc-cam` `surface/cleanup.rs` | S37 accepted and sabotaged (rapid across, feed across, diagonal), three post-processors, problems, twins, the program line, the cleanup following the rest (257), the mesh slot case |
 | 64 | `dc-app` `editor`, `operations.rs`, strings; `dreamcarve-app` row menu; the book | the row offered and set, *Add rest rough* one undo step, the menu entry |
+
+## What a rough could not reach (slice 69, amended 2026-12-14)
+
+Functional spec capabilities 244–247.
+
+- **`dc-cam`**, `surface/rough/rest/reach.rs` (a child of `rest`, so it
+  uses `left_of`, `centres_at`, `chain_of` and the rough's `Setup`,
+  `levels_for` and `level_areas_at`). `surface_unreached(project, op,
+  stop)` gives `Unreached { regions, area_mm2, places }` and keeps each
+  part's `Left_k` by level (private) for the share.
+  `rest_reach_share(project, rest, tool, of, stop)` makes the rest's own
+  areas at the root levels with `tool` (`Setup::with_tool`,
+  `Surface::of_rough_with`: the tool need not be in the project), its
+  centers there with `centres_at`, grows them by `r + a` with
+  `boundary::grown`, takes them from `Left_k`, joins what remains and
+  drops pieces under `PLACE_MIN_MM2`. `stop` is asked before each part,
+  before its levels' areas and before each level; `None` when it said
+  stop. Nothing in a generator calls either.
+- **`dc-job::reach`** re-exports them, with `rest_rough_of(rough, tool,
+  id)` (what `AddRestRough` makes, which `add_rest_rough` now builds
+  from) and `whole_percent`.
+- **`dc-app::reach`**: `Ask` (`Unreached(op)`, `Share { rest, tool }`),
+  `App::want_reach` (the frame's asks; a share asks for its read-out
+  first), `reach_jobs(free)`, `reach_wants(key)`, `accept_reach`,
+  `reach_unreached`, `reach_share`, `execute`. Keys: FNV of the
+  operation's generation digest (the rest's own when the project has
+  it, else the rough's), the rest record and the tool record. 64 kept.
+  `candidates(project, library, of)` and `add_command`
+  (`Command::AddRestRoughWithTool` for a library bit: the tool and the
+  rest rough in one step). `Harness::reach` runs the jobs inline.
+- **The shell**: `panels::reach::{ask, take}` (egui temp data);
+  `shell::reach_worker::ReachWorker`, a thread per job, at most
+  `MOST_AT_ONCE` (3), a stop flag each, the thread waking the window
+  when done; `Shell::reach_busy`, which `tests/common::settle` waits on.
+  The panel's line is under `rest_of`; *Add rest rough* is
+  `panels::operations::rest_rough_items`; the Tool picker of a rest
+  rough labels each candidate with its share (`rest_share_ask`). The
+  tool library is read when the window opens and when its sheet closes.
+- **Retired**: `Warning::RestRoughSlots`, `WarningCode::RestRoughSlots`,
+  `rest::has_slot`, `SLOT_FRACTION` and the tier entry.

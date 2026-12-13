@@ -107,6 +107,11 @@ pub struct App {
     /// Whether the *Add twins* note was closed (twins-and-through
     /// capability 190): for the session, never saved.
     add_twins_dismissed: bool,
+    /// What a Surface Rough could not reach, and what each smaller bit
+    /// would reach of it (rest-rough addendum, capabilities 244 to 246;
+    /// `crate::reach`): worked out when the window shows it, never
+    /// while generating, and never saved.
+    pub(crate) reach: crate::reach::Reach,
     /// What the Viewport draws, rebuilt with the snapshot and the results.
     /// What the session knows of the models' source files (phase 7,
     /// capability 137). Session state: never saved, and empty for a
@@ -173,6 +178,7 @@ impl App {
             last_resets: Vec::new(),
             thickness_was_mm: None,
             add_twins_dismissed: false,
+            reach: crate::reach::Reach::default(),
             links: crate::links::Links::default(),
             scene: Scene::default(),
             face: dc_project::Face::Top,

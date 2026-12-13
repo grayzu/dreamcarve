@@ -72,7 +72,10 @@ pub use held::{Beside, HOLD_LEAST_MM, Held, Holding, ONE_PLACE_SHARE, Part, hold
 pub use kept::{KEPT_CONTACT_TOLERANCE_MM, Kept, KeptRun};
 pub use parallel::PassLines;
 pub use refined::{FINE_CELL_MM, MAX_TILES_HELD, Refined};
-pub use rough::{RestCentres, RoughArea, surface_rest_centres, surface_rough_areas};
+pub use rough::{
+    PLACE_MIN_MM2, RestCentres, RoughArea, Unreached, rest_reach_share, surface_rest_centres,
+    surface_rough_areas, surface_unreached,
+};
 pub use section::{
     ROUGH_SECTION_BUDGET, Section, SectionBudget, Sections, WATERLINE_SECTION_BUDGET,
     slice_decimation_tolerance_mm,
@@ -87,7 +90,8 @@ use crate::{CamError, Toolpath, Warning};
 use boundary::{Bounds, Cut, Placed, TabFootprint, Target};
 use dc_geometry::{EPS_MM, HeightGrid, Point, Rect, Region, TriMesh};
 use dc_project::{
-    Boundary, InstanceId, OperationId, Project, SurfaceFinishOp, SurfaceRoughOp, ToolKind, Turn,
+    Boundary, InstanceId, OperationId, Project, SurfaceFinishOp, SurfaceRoughOp, Tool, ToolKind,
+    Turn,
 };
 
 /// The toolpath of Surface Rough `op` on `project`, in project space
@@ -400,6 +404,21 @@ impl Surface {
     /// for a tool that is neither an end mill nor a ball nose.
     pub fn of_rough(project: &Project, op: &SurfaceRoughOp) -> Result<Self, CamError> {
         let tool = tool_of(project, &op.id, &op.tool)?;
+        Self::of_rough_with(project, op, tool)
+    }
+
+    /// [`Surface::of_rough`] cut with `tool` in place of the one `op`
+    /// names, which need not be in the project (rest-rough spec,
+    /// capability 246).
+    ///
+    /// # Errors
+    ///
+    /// As [`Surface::of_rough`].
+    pub(crate) fn of_rough_with(
+        project: &Project,
+        op: &SurfaceRoughOp,
+        tool: &Tool,
+    ) -> Result<Self, CamError> {
         if !matches!(tool.cutter, ToolKind::EndMill | ToolKind::BallNose) {
             return Err(CamError::SurfaceRoughCutter {
                 op: op.id.clone(),

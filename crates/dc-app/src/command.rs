@@ -423,6 +423,16 @@ pub enum Command {
         /// Its bit.
         tool: ToolId,
     },
+    /// *Add rest rough* with a bit from the tool library (rest-rough
+    /// functional spec, capability 245): `tool` added to the project and
+    /// a rest rough of Surface Rough `of` cut with it, as one step.
+    AddRestRoughWithTool {
+        /// The Surface Rough it rests on.
+        of: OperationId,
+        /// The library's tool as the project takes it, under an id the
+        /// project does not have.
+        tool: Box<Tool>,
+    },
     /// How many sides the stock is cut from, and how it is turned over
     /// between them (two-sided functional spec, capability 155). Back to
     /// one side is refused, with the reason
@@ -921,6 +931,17 @@ impl Command {
             Self::AddRestRough { of, tool } => {
                 next = operations::add_rest_rough(project, of, tool)?
             }
+            Self::AddRestRoughWithTool { of, tool } => {
+                if project.tools.iter().any(|t| t.id == tool.id) {
+                    return Err(CommandError::FieldRefused {
+                        field: "tools".to_owned(),
+                        reason: format!("the project has a tool `{}` already", tool.id),
+                    });
+                }
+                let mut with = project.clone();
+                with.tools.push(tool.as_ref().clone());
+                next = operations::add_rest_rough(&with, of, &tool.id)?;
+            }
             Self::SetSides(sides) => next = dc_job::sides::set_sides(project, *sides)?,
             Self::MoveOperationToSide { id, side } => {
                 next = dc_job::sides::move_to_side(project, id, *side)?;
@@ -1306,7 +1327,7 @@ impl Command {
             Self::DuplicateOperation(id) => {
                 with_subject(StrKey::CommandLabelDuplicate, &op_subject(id))
             }
-            Self::AddRestRough { of, .. } => {
+            Self::AddRestRough { of, .. } | Self::AddRestRoughWithTool { of, .. } => {
                 with_subject(StrKey::CommandLabelAddRestRough, &op_subject(of))
             }
             Self::SetSides(sides) => match (before.stock.sides, sides) {

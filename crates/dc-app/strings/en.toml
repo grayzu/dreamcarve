@@ -1012,6 +1012,11 @@ glue_up = "Glue-up: the plug is glued in and its back sawn to the stock top. Wha
 add_hint = "Add an operation to the selected shapes"
 duplicate = "Duplicate"
 add_rest_rough = "Add rest rough"
+# A bit Add rest rough offers, with the share of what the rough left
+# that it would reach (rest-rough addendum, capability 245).
+rest_share = "{tool}: {percent} % of what is left"
+rest_share_working = "{tool}: working it out…"
+rest_library = "{tool} (library)"
 delete = "Delete"
 place_tabs = "Place tabs"
 add_select_shapes = "Select shapes to add an operation"
@@ -1177,6 +1182,12 @@ surface_not_model = "`{name}` is not a model"
 through_cut = "Through cut: to {below} below the stock, into the spoilboard"
 through_cut_no_allowance = "Through cut: stops at the stock bottom. Set a Through-cut allowance to go past it"
 lifting_hint = "Lifting between passes: about {lifting} min of {total}. Both ways links most passes."
+# Under a Surface Rough's Rest of: what its bit left unreached (rest-rough
+# addendum, capability 244), worked out while the panel is open.
+unreached = "Left unreached: {area} in {places} places"
+unreached_one = "Left unreached: {area} in 1 place"
+unreached_none = "Nothing left unreached"
+unreached_working = "Left unreached: working it out…"
 rough_raster_direction = "Raster lines are cut back and forth whatever the Direction; it sets the rings along the walls."
 # #685: an Inlay cut with a tapered ball nose. The engagement is compared
 # with the bit's cutting height, and the seat line is `check`'s, in

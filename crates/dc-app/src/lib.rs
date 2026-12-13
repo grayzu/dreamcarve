@@ -33,6 +33,7 @@ pub mod prefs;
 pub mod problems;
 pub mod project;
 pub mod properties;
+pub mod reach;
 pub mod scene;
 pub mod selection;
 pub mod shape;
