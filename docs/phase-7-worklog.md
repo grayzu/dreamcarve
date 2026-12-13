@@ -2722,7 +2722,7 @@ thickness or the work zero (the quick start edits the file there).
   the areas that overlap (`06f2ea2b`; no tolerance loosened). S39
   (public rule 28, capability 276, acceptance 277–279, slice 70): no
   cut of any operation may enter a tab below its top; merged at
-  `27f27cd`'s parent merge. A drawn shape's two-sided tabs now follow
+  `27f27cd`. A drawn shape's two-sided tabs now follow
   node edits. Gate on the merged tree: 5,490 passed, 1 failed, 59
   ignored; the failure was
   `surface_ops::a_surface_rough_shows_its_settings_by_choice` exceeding
