@@ -2733,3 +2733,25 @@ thickness or the work zero (the quick start edits the file there).
   does not check it (open question 20); a replaced shape's two-sided
   tabs are neither moved nor removed; separate blocks under *To the
   model's edge* read "Nothing left unreached".
+
+- **2026-12-13, rest roughs on dense maps, and a rough that cuts
+  nothing.** A rest rough's in-air test measured every ring against
+  every leftover piece segment by segment, and the export pass found
+  each move's area again from scratch; both are pruned by bounds, with
+  the same answers (`dc_geometry::distance_at_least_mm`, a property
+  test against `distance_mm`). On the maintainer's traced map with two
+  rest roughs, `check` took 384 s and now 98 s in a debug build (416 s
+  and 79 s with both sides), with the same report; on the dense shore at
+  Leave 0, a 1 mm rest builds in 3 s, not 43 s. No program or golden
+  changed. Leave 0 gives about five times the moves because the rest's
+  own Leave across of 0 makes a smaller effective cutter, which fits
+  more of what the rough left (its share 32 % against 22 %); no
+  leftover piece under 0.1 mm² was being cut. Capability 280,
+  acceptance 281, slice 71: the read-out of a rough that cuts nothing
+  says "This rough cuts nothing", and under *To the model's edge*
+  suggests *Around the model*. Gate: 5,496 passed, 0 failed, 59
+  ignored. Open: the share reads only the first rough's levels at or
+  above the rest's floor, so a rest whose Leave down is above its
+  rough's is underestimated (*Add rest rough* copies the leaves); the
+  export pass still works out each rest rough's centers again (about
+  10 s a rest on the traced map).
