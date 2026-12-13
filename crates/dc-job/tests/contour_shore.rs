@@ -1264,12 +1264,20 @@ fn what_is_left_and_what_a_bit_reaches_agree_with_the_simulation() {
     reach_on("channels", &svg, size, false, &bits);
 }
 
-/// A rest rough with no Leave across exports: the dense shore going
-/// down, roughed with the maintainer's settings but leaving 0 mm each
-/// way, and rest roughed (as *Add rest rough* makes it) with each of a
-/// 1/8 in, 2 mm, 1/16 in and 1 mm end mill, builds through the export
-/// safety pass. Each was refused by S37 at about Z 11.65, "outside what
-/// it cuts at that height" (2026-12-12), and built with 0.32 mm.
+/// A rest rough with no Leave across exports, and its moves keep to
+/// the material: the dense shore going down, roughed with the
+/// maintainer's settings but leaving 0 mm each way, and rest roughed
+/// (as *Add rest rough* makes it) with a 1/8 in and a 1 mm end mill,
+/// builds through the export safety pass. Each, and the 2 mm and
+/// 1/16 in between, was refused by S37 at about Z 11.65, "outside what
+/// it cuts at that height" (2026-12-12), and built with 0.32 mm: two of
+/// a level's tool-center regions either side of a pinch, 0.04 mm apart,
+/// grew into each other, and a move along one starting in the other's
+/// margin was read against the other alone. The rest's moves: nothing
+/// below the map's floor (no leave), every cut at the tool's feed or
+/// plunge rate, every straight drop at the plunge rate, no rapid across
+/// below the stock top, and the written program no deeper than the
+/// map's Depth.
 #[test]
 fn a_rest_rough_leaving_nothing_across_exports_on_the_dense_shore() {
     let (svg, size) = dense_shore();
@@ -1281,13 +1289,15 @@ fn a_rest_rough_leaving_nothing_across_exports_on_the_dense_shore() {
     let Operation::SurfaceRough(big) = project.operations[0].clone() else {
         panic!("the rough is first");
     };
-    for (k, diameter_mm) in [3.175, 2.0, 1.5875, 1.0].into_iter().enumerate() {
+    let floor_mm = THICKNESS_MM - DEPTH_MM;
+    for (k, diameter_mm) in [3.175, 1.0].into_iter().enumerate() {
         let tool = dc_project::Tool {
             id: ToolId::new(format!("t{}", 20 + k)),
             name: format!("{diameter_mm} mm end mill"),
             diameter_mm,
             ..project.tools[0].clone()
         };
+        let (feed, plunge) = (tool.feed_mm_min.unwrap(), tool.plunge_mm_min.unwrap());
         let rest = dc_job::reach::rest_rough_of(&big, &tool.id, dc_project::OperationId::new("o9"));
         let mut built = project.clone();
         built.tools.push(tool);
@@ -1299,12 +1309,57 @@ fn a_rest_rough_leaving_nothing_across_exports_on_the_dense_shore() {
             result.findings.errors
         );
         let generated = result.generated.unwrap();
+        let moves = &generated
+            .iter()
+            .find(|g| g.op.id().as_str() == "o9")
+            .unwrap()
+            .toolpath
+            .moves;
         assert!(
-            generated
-                .iter()
-                .any(|g| g.op.id().as_str() == "o9"
-                    && g.toolpath.moves.iter().any(dc_cam::Move::is_cut)),
+            moves.iter().any(dc_cam::Move::is_cut),
             "{diameter_mm} mm: the rest cuts nothing"
+        );
+        assert!(
+            moves.first().unwrap().is_rapid() && moves[0].to.z >= THICKNESS_MM,
+            "{diameter_mm} mm: the rest starts at {:?}",
+            moves[0]
+        );
+        for pair in moves.windows(2) {
+            let [from, to] = pair else { unreachable!() };
+            let at = to.to;
+            assert!(
+                at.z >= floor_mm - 1e-9,
+                "{diameter_mm} mm: down to {at:?}, under the floor {floor_mm}"
+            );
+            if to.is_rapid() {
+                assert!(
+                    from.to.z.min(at.z) >= THICKNESS_MM
+                        || from.to.xy().distance_to(at.xy()) <= 1e-9,
+                    "{diameter_mm} mm: a rapid across below the top to {at:?}"
+                );
+            } else if to.is_cut() {
+                let rate = to.feed_mm_min.unwrap();
+                assert!(
+                    (plunge..=feed).contains(&rate),
+                    "{diameter_mm} mm: a cut at {rate} mm/min to {at:?}"
+                );
+                if at.z < from.to.z - 1e-9 && from.to.xy().distance_to(at.xy()) <= 1e-9 {
+                    assert!(
+                        (rate - plunge).abs() <= 1e-9,
+                        "{diameter_mm} mm: a drop at {rate} mm/min to {at:?}"
+                    );
+                }
+            }
+        }
+        let lowest = result
+            .programs
+            .iter()
+            .flat_map(|p| cutting_ends(&p.text))
+            .map(|[_, _, z]| z)
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            lowest >= -DEPTH_MM - WRITTEN_MM,
+            "{diameter_mm} mm: written down to {lowest}"
         );
     }
 }

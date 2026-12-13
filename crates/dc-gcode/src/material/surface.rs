@@ -102,7 +102,7 @@ use dc_cam::surface::{
     surface_rest_centres, surface_rough_areas,
 };
 use dc_cam::{Move, MoveKind, Toolpath};
-use dc_geometry::{EPS_MM, Point, Point3, Region, Segment, nest, offset};
+use dc_geometry::{EPS_MM, Point, Point3, Region, Segment, nest, offset, union};
 use dc_project::{Operation, PostProcessor, Project, SurfaceFinishOp, SurfaceRoughOp};
 
 use super::{Area, areas_of, in_regions, project_path};
@@ -132,6 +132,11 @@ const S37_MARGIN_MM: f64 = 0.05;
 /// that crosses their edge comes nearer it than this. What is left of
 /// [`S37_MARGIN_MM`] past the centers themselves.
 const S37_WALL_MM: f64 = 0.01;
+
+/// How far inside an arc of the grown centers the union of a level's
+/// grown centers may lay its chords, mm: a fiftieth of the margin
+/// past the centers, which [`S37_WALL_MM`] and the rest leave room for.
+const S37_UNION_TOLERANCE_MM: f64 = 0.001;
 
 /// Most points one operation's blocks are read at: twice the heights a
 /// finish's generator may read (`dc-cam`'s 40 million). A program that
@@ -443,15 +448,25 @@ impl Held {
 }
 
 /// One level of a rest rough for S37: its tool centers grown by
-/// [`S37_MARGIN_MM`].
+/// [`S37_MARGIN_MM`], as one area wherever two grown ones overlap. Two
+/// centers' regions nearer each other than twice the margin, as either
+/// side of a pinch of the level's area (0.04 mm apart on a traced map
+/// with no Leave across), grow into each other; held apart, a move
+/// along one that starts in the other's margin was read against the
+/// other alone, and refused once it left it.
 fn rest_level(RestCentres { z_mm, centres }: RestCentres) -> Level {
     let grown: Vec<Region> = centres
         .iter()
         .flat_map(|r| grown_by(r, S37_MARGIN_MM))
         .collect();
+    let merged = if grown.len() > 1 {
+        union(&grown, &[], S37_UNION_TOLERANCE_MM)
+    } else {
+        grown
+    };
     Level {
         z_mm,
-        areas: areas_of(grown, true),
+        areas: areas_of(merged, true),
         bounds: Vec::new(),
     }
 }
