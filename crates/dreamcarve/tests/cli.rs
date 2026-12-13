@@ -53,6 +53,9 @@ mod sides;
 /// `simulate` (phase 6, capability 125).
 #[path = "cli/simulate.rs"]
 mod simulate;
+/// Stop after an operation: `export` and `check` (v0.7.1, slice 67).
+#[path = "cli/stops.rs"]
+mod stops;
 /// The tapered ball nose: the library, `tools add`, `check` (#677).
 #[path = "cli/tapered.rs"]
 mod tapered;

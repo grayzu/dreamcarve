@@ -538,14 +538,37 @@ pub fn sides(project: &Project) -> Vec<Warning> {
     warnings
 }
 
-/// [`tool_change_hints`] on `board`.
+/// [`tool_change_hints`] on `board`. On the stock, each stretch between
+/// two stops (stop-after spec, capability 242) is read alone: putting a
+/// tool's operations together across a stop would move one past it.
 fn board_tool_change_hints(project: &Project, board: Board) -> Vec<Warning> {
+    let mut stretches: Vec<Vec<&Operation>> = vec![Vec::new()];
+    for op in project.operations.iter().filter(|op| op.enabled()) {
+        if let Some(stretch) = stretches.last_mut() {
+            stretch.push(op);
+        }
+        if board == Board::Female && op.stop_after().is_some() {
+            stretches.push(Vec::new());
+        }
+    }
+    let mut hints: Vec<Warning> = Vec::new();
+    for stretch in stretches {
+        for hint in stretch_tool_change_hints(project, &stretch, board) {
+            if !hints.contains(&hint) {
+                hints.push(hint);
+            }
+        }
+    }
+    hints
+}
+
+/// [`board_tool_change_hints`] of the enabled operations `ops`, in cut
+/// order.
+fn stretch_tool_change_hints(project: &Project, ops: &[&Operation], board: Board) -> Vec<Warning> {
     // Every tool run in cut order (#406): a carve's clearing passes cut
     // with their own end mills before its V-bit.
-    let uses: Vec<(&ToolId, &OperationId)> = project
-        .operations
+    let uses: Vec<(&ToolId, &OperationId)> = ops
         .iter()
-        .filter(|op| op.enabled())
         .flat_map(|op| {
             op.board_run_tools(board)
                 .into_iter()

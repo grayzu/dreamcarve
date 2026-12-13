@@ -3705,6 +3705,28 @@ impl Validator {
                     operation: op.id().clone(),
                 });
             }
+            // Stop after (stop-after spec, capability 242): the note is
+            // one comment line; a stop that ends no program is said.
+            if let Some(stop) = op.stop_after() {
+                let (operation, name) = (op.id().clone(), op.name().to_owned());
+                if stop.note.chars().count() > crate::STOP_NOTE_MAX_CHARS
+                    || stop.note.contains(['\n', '\r'])
+                {
+                    self.problems
+                        .push(Problem::StopNoteInvalid { operation, name });
+                } else if !op.enabled() {
+                    self.problems
+                        .push(Problem::StopAfterDisabled { operation, name });
+                } else if !p
+                    .operations
+                    .iter()
+                    .skip(index + 1)
+                    .any(|later| later.enabled() && later.face() == op.face())
+                {
+                    self.problems
+                        .push(Problem::StopAfterLast { operation, name });
+                }
+            }
             // A bitmap has no mirrored form (two-sided functional spec,
             // capability 160): a picture is carved from the top only.
             // With one side the bottom side itself is the error, above.

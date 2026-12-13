@@ -342,8 +342,36 @@ pub(crate) fn check_stop(
     spans: &[OpSpan<'_>],
     stop: Option<&Operation>,
 ) -> Result<(), ExportError> {
-    let _ = (text, post, spans, stop, stop_line);
-    Ok(())
+    for (k, span) in spans.iter().enumerate() {
+        if span.op.enabled()
+            && span.op.stop_after().is_some()
+            && let Some(next) = spans
+                .iter()
+                .skip(k + 1)
+                .find(|later| later.op.id() != span.op.id())
+        {
+            return Err(ExportError::StopRunsOn {
+                op: span.op.id().clone(),
+                next: next.op.id().clone(),
+            });
+        }
+    }
+    let Some(stop) = stop else {
+        return Ok(());
+    };
+    let expected = stop_line(post, stop);
+    let found = text
+        .lines()
+        .map(without_line_number)
+        .filter(|line| *line == expected)
+        .count();
+    if found == 1 {
+        Ok(())
+    } else {
+        Err(ExportError::StopHeader {
+            op: stop.id().clone(),
+        })
+    }
 }
 
 /// S34 (carved-inlay addendum, capability 212): after a glue-up the

@@ -126,12 +126,20 @@ pub fn run(args: &CheckArgs) -> Result<ExitCode, Failure> {
                     }
                     outln!("{}", setup_heading(&project, program))?;
                 }
+                // A stop after an operation, before the program after it
+                // (stop-after spec, capability 241).
+                if let Some(stop) = dc_job::summary::stop_instruction(program) {
+                    outln!("{stop}")?;
+                }
                 let name = outputs
                     .get(k)
                     .and_then(|o| o.file_name())
                     .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 outln!("Program {name} (T{}):", program.first_tool.number)?;
             } else {
+                if let Some(stop) = dc_job::summary::stop_instruction(program) {
+                    outln!("{stop}")?;
+                }
                 outln!("Program {} (T{}):", k + 1, program.first_tool.number)?;
             }
             let radius_mm = tool_radius_mm(&project, program);

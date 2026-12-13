@@ -800,10 +800,10 @@ fn s35_refuses_a_male_carved_on_another_face() {
 }
 
 /// Stop after with a glue-up (stop-after spec, capability 239,
-/// acceptance 267): a stop on the operation before the Inlay divides the
-/// stock's programs before the glue-up and adds one program; a stop on
-/// the Inlay itself adds none, and the first program after the glue-up
-/// carries its note.
+/// acceptance 267): a stop on the operation before the Inlay ends the
+/// stock's program there, before the glue-up, and the Inlay's first
+/// program names it; a stop on the Inlay itself adds no program, and the
+/// first program after the glue-up carries its note.
 #[test]
 fn stops_compose_with_the_glue_up() {
     let (_, base) = fixture(true, true, true);
@@ -825,7 +825,9 @@ fn stops_compose_with_the_glue_up() {
         &("lens stop before inlay".to_owned(), before.clone()),
         "grbl",
     );
-    assert_eq!(stopped.programs.len(), plain.programs.len() + 1);
+    // Each tool of the lens is a program of its own already, so the stop
+    // ends one that ended anyway; the program after it says so.
+    assert_eq!(stopped.programs.len(), plain.programs.len());
     let keys = |b: &dc_job::Built| -> Vec<(Board, Option<Face>, bool)> {
         let mut keys: Vec<_> = b.programs.iter().map(dc_job::Program::setup_key).collect();
         keys.dedup();

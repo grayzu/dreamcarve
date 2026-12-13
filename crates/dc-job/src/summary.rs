@@ -1352,8 +1352,24 @@ pub fn glue_up_instruction(project: &Project) -> Option<String> {
 /// for a program after no stop.
 #[must_use]
 pub fn stop_instruction(program: &Program) -> Option<String> {
-    let _ = program;
-    None
+    let stop = program.stop.as_ref()?;
+    let note = stop.note.trim();
+    Some(if note.is_empty() {
+        format!(
+            "Stop after {} `{}`. Leave the stock where it is.",
+            stop.op, stop.name
+        )
+    } else {
+        let end = if note.ends_with(['.', '!', '?']) {
+            ""
+        } else {
+            "."
+        };
+        format!(
+            "Stop after {} `{}`: {note}{end} Leave the stock where it is.",
+            stop.op, stop.name
+        )
+    })
 }
 
 /// What the operator does before the first program of `program`'s setup
@@ -1411,6 +1427,9 @@ fn name_suffix(name: &str) -> String {
 /// first program keeps X and Y too (functional 157): work zero is set
 /// once for both sides, and only Z is set again once the stock is turned
 /// over.
+/// The first program after a stop that starts with the bit the program
+/// before ended with keeps it and work zero as they are (stop-after
+/// spec, capability 241).
 #[must_use]
 pub fn before_you_start(program: &Program, k_in_board: usize, single: bool) -> String {
     let tool = &program.first_tool;
@@ -1419,7 +1438,15 @@ pub fn before_you_start(program: &Program, k_in_board: usize, single: bool) -> S
         tool.number,
         name_suffix(&numbered_name(&tool.name, tool.numbered))
     );
-    if program.face == Some(Face::Bottom) {
+    if program.stop.as_ref().is_some_and(|stop| stop.tool_kept) {
+        // After a stop with the same bit (stop-after spec, capability
+        // 241): nothing moved, so nothing is set again.
+        format!(
+            "keep T{}{} fitted and keep work zero (X, Y and Z).",
+            tool.number,
+            name_suffix(&numbered_name(&tool.name, tool.numbered))
+        )
+    } else if program.face == Some(Face::Bottom) {
         format!("{fit} and set Z zero with it. Keep X and Y zero.")
     } else if single {
         format!("{fit} and set work zero with it.")

@@ -164,8 +164,24 @@ impl BoardPlan {
             thickness_mm: self.thickness_mm,
             runs: self.planned_on(face).to_vec(),
             turn: None,
-            stops: Vec::new(),
+            stops: self.stops_on(face),
         }
+    }
+
+    /// The stops of `face`, each at its place among that face's runs.
+    #[must_use]
+    pub fn stops_on(&self, face: Face) -> Vec<PlanStop> {
+        let turn = self.turn.unwrap_or(self.runs.len()).min(self.runs.len());
+        self.stops
+            .iter()
+            .filter_map(|stop| match face {
+                Face::Top => (stop.at < turn).then(|| stop.clone()),
+                Face::Bottom => (stop.at > turn).then(|| PlanStop {
+                    at: stop.at - turn,
+                    ..stop.clone()
+                }),
+            })
+            .collect()
     }
 
     /// How many of the first `runs_cut` runs of the board are `face`'s:
@@ -242,6 +258,7 @@ pub fn plan(
 ) -> Result<Plan, SimError> {
     let two_sided = project.stock.sides.is_two();
     let setups = dc_gcode::written_by_setup(generated);
+    let parts = dc_gcode::stop_parts(generated);
     let mut boards = Vec::new();
     for board in [Board::Female, Board::Male] {
         // The board's setups in the order they are cut, as the emitter
@@ -251,6 +268,11 @@ pub fn plan(
         // face.
         let mut on_board: Vec<Planned<'_>> = Vec::new();
         let mut turn = None;
+        // Each stop after an operation, before the first run after it
+        // (stop-after spec, capability 243), as the emitter ends a
+        // program there.
+        let mut stops: Vec<PlanStop> = Vec::new();
+        let mut stopped: Vec<(Face, u32)> = Vec::new();
         for (setup, in_setup) in &setups {
             if setup.board != board {
                 continue;
@@ -260,6 +282,16 @@ pub fn plan(
             }
             if setup.glued {
                 on_board.push(Planned::GlueUp(glue_up(project, setup.face)?));
+            }
+            if setup.part > 0 && !stopped.contains(&(setup.face, setup.part)) {
+                stopped.push((setup.face, setup.part));
+                if let Some(op) = dc_gcode::stop_before(generated, &parts, setup.face, setup.part) {
+                    stops.push(PlanStop {
+                        at: on_board.len(),
+                        op: op.id().clone(),
+                        note: op.stop_after().map(|s| s.note.clone()).unwrap_or_default(),
+                    });
+                }
             }
             on_board.extend(in_setup.iter().map(|&run| Planned::Run(run)));
         }
@@ -333,7 +365,7 @@ pub fn plan(
             thickness_mm,
             runs,
             turn,
-            stops: Vec::new(),
+            stops,
         });
     }
     Ok(Plan { boards })

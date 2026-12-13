@@ -316,7 +316,8 @@ fn the_bore_is_alone_before_the_stop() {
                 assert!(!before.text.contains("Cut out"), "{what}");
                 assert_eq!(count(&before.text, &line), 0, "{what}");
                 assert_eq!(count(&after.text, &line), 1, "{what}");
-                assert!(!after.text.contains("Bore"), "{what}: {}", after.text);
+                let others: String = after.text.lines().filter(|l| bare(l) != line).collect();
+                assert!(!others.contains("Bore"), "{what}: {}", after.text);
                 starts_afresh(after, &project, &what);
                 for program in &built.programs[2..] {
                     assert_eq!(count(&program.text, &line), 0, "{what}");
@@ -441,12 +442,12 @@ fn estimates_add_up() {
     }
 }
 
-/// A second tool, `t2`, a 3.175 mm end mill.
+/// A second tool, `t2`, a 5 mm end mill.
 fn small_bit() -> Tool {
     Tool {
         id: ToolId::new("t2"),
-        name: "3.175 mm upcut".into(),
-        diameter_mm: 3.175,
+        name: "5 mm upcut".into(),
+        diameter_mm: 5.0,
         step_down_mm: Some(1.0),
         ..tool_6_35_upcut()
     }
@@ -597,7 +598,8 @@ fn a_stop_on_an_operation_that_cuts_nothing() {
     project.operations.insert(1, Operation::Pocket(pocket));
     let project = on(&project, "grbl");
     let (built, rows) = written(&project, ProgramSplit::ProjectDefault);
-    assert_eq!(operations(&rows), vec![vec!["o1"], vec!["o2"]]);
+    // Beside the Bore, of the same tool, it is written as its comment.
+    assert_eq!(operations(&rows), vec![vec!["o1", "o3"], vec!["o2"]]);
     let post = project.post_processor.resolve().unwrap();
     let line = format!(
         "{} Stopped after o3 Pocket {}",

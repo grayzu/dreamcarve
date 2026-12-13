@@ -197,7 +197,8 @@ impl Request {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InSetup {
     /// What the operator does before this setup, said over its heading:
-    /// the turn, before the bottom side's first program.
+    /// the turn, before the bottom side's first program; and at a stop
+    /// after an operation, before the program after it.
     pub turn: Option<String>,
     /// The setup's heading, over its first program.
     pub heading: Option<String>,
@@ -273,10 +274,17 @@ impl Ready {
                     number = 0;
                 }
                 number += 1;
+                // A stop after an operation is said where the program after
+                // it starts (stop-after spec, capability 241).
+                let between = first
+                    .then(|| between_setups(&self.project, program))
+                    .flatten();
+                let stop = dc_job::summary::stop_instruction(program);
                 InSetup {
-                    turn: first
-                        .then(|| between_setups(&self.project, program))
-                        .flatten(),
+                    turn: match (between, stop) {
+                        (Some(between), Some(stop)) => Some(format!("{between} {stop}")),
+                        (between, stop) => between.or(stop),
+                    },
                     heading: first.then(|| setup_heading(&self.project, program)),
                     number,
                 }
