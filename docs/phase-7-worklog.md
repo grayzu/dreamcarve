@@ -2203,6 +2203,39 @@ spec it belongs to.
   maintainer decided a four-part book (Get started, Guide, Concepts,
   Reference), to be rewritten when `v0.7.1` is tagged.
   **The gate:** clean; 5,370 pass, 0 fail, 59 ignored.
+- **v0.7.1, 2026-12-13/14: more from the maintainer's testing.**
+  *Waterline on a dense contour map* (`81abb8d9`, `ee797c0b`): a
+  contour level over 12,000 corners is simplified within 0.005 mm
+  (the ring's gap already allows it) and the limit after that is
+  50,000; the refusal's advice fits the model's kind.
+  *Rest roughing for Surface Rough* (spec `rest-rough.md`, 224–232,
+  S37 = public rule 26, slices 62–64; joined in `7c1e0f36`): Rest of
+  on a rough, *Add rest rough*, chains, the clean-up and Waterline
+  reading the whole chain. On a traced map of about 300 × 200 mm with
+  eight terraces a 1/4 in rough takes 47 min, its 1/8 in rest 6 min
+  (a full 1/8 in rough: almost 6 h), a 1/16 in rest of the rest 6 min
+  more. The 1/8 in rest barely lowers what is left uncut (a 1/8 in
+  Waterline already reaches it); the 1/16 in one more than halves it.
+  Decided: the straight plunge on an inlet's deeper levels stays.
+  *Two-sided Profile tabs on drawn shapes work like model tabs*
+  (233–237, slices 65–66; the maintainer's decision after twin
+  Profiles cut To the middle freed a part with default 3 mm tabs):
+  Width and Thickness, centered in the stock, belonging to the shape,
+  left by both sides' Profiles; the five sub-decisions agreed
+  2026-12-14. The exporter does not check Profile moves against tabs
+  (proposed to the maintainer; unanswered).
+  *The book* is in four parts (Get started, Guide, Concepts,
+  Reference; `docs/book-style.md`), phases 1–3 of
+  `docs/research/docs-review-2026-12.md` done: operation guide pages
+  cut to task pages, their detail in Reference, safety rules under
+  one numbering, the Project checks page generated and held by a test.
+  Left: the quick starts (need new screenshots), the other guide
+  pages, Surface Rough and Surface Finish.
+  **The gate on the joined tree:** clean; 5,438 pass, 0 fail, 59
+  ignored. **In hand:** *Stop after* on an operation (accepted
+  2026-12-14, being built), and what a rough could not reach with the
+  share each smaller bit would reach (approved; replaces the
+  `rest_rough_slots` hint). **Backlog:** Setups (#737).
 
 ## Where it stands
 
