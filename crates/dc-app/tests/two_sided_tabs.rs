@@ -323,3 +323,117 @@ fn the_twin_strip_says_nothing_of_tabs() {
         .to_owned();
     assert!(!strip.contains("tabs"), "{strip}");
 }
+
+/// The sample's rectangle `i1` of [`twins`] with a two-sided tab in the
+/// middle of each side, `tab1` to `tab4`.
+fn tabbed_twins() -> Project {
+    let mut project = twins(Flip::LeftToRight);
+    project.model_tabs = [(25.0, 0.0), (50.0, 15.0), (25.0, 30.0), (0.0, 15.0)]
+        .iter()
+        .enumerate()
+        .map(|(k, &(x_mm, y_mm))| ModelTab {
+            id: TabId::new(format!("tab{}", k + 1)),
+            instance: InstanceId::new("i1"),
+            profile: 0,
+            x_mm,
+            y_mm,
+            width_mm: 8.0,
+            thickness_mm: 3.0,
+            shape: TabShape::Rect,
+        })
+        .collect();
+    project
+}
+
+/// A plain 60 × 30 mm rectangle named `name`, placed where the sample's
+/// rectangle is.
+fn wider(name: &str) -> dc_app::command::NewShape {
+    dc_app::command::NewShape {
+        name: name.to_owned(),
+        shape: None,
+        profiles: vec![dc_geometry::Polyline::rect(
+            Point::new(0.0, 0.0),
+            60.0,
+            30.0,
+        )],
+        transform: dc_geometry::Transform::translate(10.0, 10.0),
+        construction: false,
+        group: None,
+    }
+}
+
+/// A drawn shape replaced by a join or a boolean (`ReplaceShapes`) takes
+/// its two-sided tabs with it, as its placed tabs: to the new shape that
+/// inherits it, each re-seated on that shape's outline with its id, width,
+/// thickness and shape; and where no new shape inherits it, they go with
+/// it. Either way in the one step, and the project is left with no tab on
+/// a shape that is gone.
+#[test]
+fn a_replaced_shapes_two_sided_tabs_go_with_it() {
+    use dc_app::command::Edit;
+    let before = tabbed_twins();
+    assert!(!dc_job::validation(&before).has_errors());
+    let joined = Command::ReplaceShapes {
+        from: vec![InstanceId::new("i1")],
+        keep: false,
+        add: vec![wider("Wider 1")],
+        inherit: vec![(InstanceId::new("i1"), 0)],
+        what: Edit::JoinEnds,
+    }
+    .apply(&before)
+    .unwrap();
+    let heir = joined
+        .instances
+        .iter()
+        .find(|i| i.name == "Wider 1")
+        .expect("the new shape")
+        .clone();
+    let outline = &joined.definitions[&heir.definition].profiles[0];
+    assert_eq!(joined.model_tabs.len(), 4, "{:?}", joined.model_tabs);
+    for (tab, was) in joined.model_tabs.iter().zip(&before.model_tabs) {
+        assert_eq!(tab.id, was.id);
+        assert_eq!(tab.instance, heir.id, "{tab:?}");
+        assert_eq!(
+            (tab.width_mm, tab.thickness_mm, tab.shape),
+            (was.width_mm, was.thickness_mm, was.shape)
+        );
+        let on = dc_geometry::nearest_point(outline, Point::new(tab.x_mm, tab.y_mm)).unwrap();
+        assert!(on.gap_mm < 1e-9, "{tab:?} is on the new outline");
+    }
+    // The right side's tab is carried to the wider shape's right side.
+    assert_eq!(
+        (joined.model_tabs[1].x_mm, joined.model_tabs[1].y_mm),
+        (60.0, 15.0)
+    );
+    let validation = dc_job::validation(&joined);
+    assert!(!validation.has_errors(), "{:?}", validation.errors);
+
+    let split = Command::ReplaceShapes {
+        from: vec![InstanceId::new("i1")],
+        keep: false,
+        add: vec![wider("Piece 1"), wider("Piece 2")],
+        inherit: Vec::new(),
+        what: Edit::Break,
+    }
+    .apply(&before)
+    .unwrap();
+    assert!(split.model_tabs.is_empty(), "{:?}", split.model_tabs);
+    let validation = dc_job::validation(&split);
+    assert!(
+        !validation.errors.iter().any(|e| e.message.contains("tab")),
+        "{:?}",
+        validation.errors
+    );
+
+    // Kept, the shape and its tabs stay as they were.
+    let kept = Command::ReplaceShapes {
+        from: vec![InstanceId::new("i1")],
+        keep: true,
+        add: vec![wider("Beside 1")],
+        inherit: Vec::new(),
+        what: Edit::Offset,
+    }
+    .apply(&before)
+    .unwrap();
+    assert_eq!(kept.model_tabs, before.model_tabs);
+}
