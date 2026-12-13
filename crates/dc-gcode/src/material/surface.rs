@@ -333,20 +333,7 @@ impl Held {
         levels.sort_by(|a, b| b.z_mm.total_cmp(&a.z_mm));
         let clear_mm = surface.tip().radius_mm() + op.leave_radial_mm;
         let rest = surface_rest_centres(project, op).ok()?.map(|levels| {
-            let mut rest: Vec<Level> = levels
-                .into_iter()
-                .map(|RestCentres { z_mm, centres }| {
-                    let grown: Vec<Region> = centres
-                        .iter()
-                        .flat_map(|r| grown_by(r, S37_MARGIN_MM))
-                        .collect();
-                    Level {
-                        z_mm,
-                        areas: areas_of(grown, true),
-                        bounds: Vec::new(),
-                    }
-                })
-                .collect();
+            let mut rest: Vec<Level> = levels.into_iter().map(rest_level).collect();
             rest.sort_by(|a, b| b.z_mm.total_cmp(&a.z_mm));
             rest
         });
@@ -452,6 +439,20 @@ impl Held {
             }
         }
         Ok(())
+    }
+}
+
+/// One level of a rest rough for S37: its tool centers grown by
+/// [`S37_MARGIN_MM`].
+fn rest_level(RestCentres { z_mm, centres }: RestCentres) -> Level {
+    let grown: Vec<Region> = centres
+        .iter()
+        .flat_map(|r| grown_by(r, S37_MARGIN_MM))
+        .collect();
+    Level {
+        z_mm,
+        areas: areas_of(grown, true),
+        bounds: Vec::new(),
     }
 }
 
@@ -781,3 +782,6 @@ impl Rough {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
