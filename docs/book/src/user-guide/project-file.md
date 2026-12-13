@@ -448,6 +448,12 @@ or `{ "leave_mm": 0.5 }`, whose value takes a unit too (`{ "leave_mm":
 "1/32 in" }`). The words are lower case; any other string is refused at
 the field.
 
+From format version 34 every operation may hold `stop_after`, which
+ends the program after it, with an optional `note`: `"stop_after": {
+"note": "Pin the stock through the four holes" }`. It is absent when
+off, and a version 33 file that holds it is refused ([Stop
+after](../reference/operations/index.md#stop-after)).
+
 Each field is explained in [Profile operation](profile.md). `side` is
 `"outside"`, `"inside"` or `"on_line"`, or, from format version 10,
 `"left"` or `"right"`, which cut beside open paths (see

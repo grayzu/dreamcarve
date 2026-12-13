@@ -553,6 +553,12 @@ carved surface, and a two-sided job need.
     rough to run first in its header
     ([Surface Rough: Rest roughing](../user-guide/surface-rough.md#rest-roughing)).
 
+27. **A program never runs on across a stop.** No program holds moves
+    of an operation marked [Stop after](operations/index.md#stop-after)
+    and of an operation after it. The first program after a stop names
+    the stop in a comment line of its header, once, and the check reads
+    that line back from the written file.
+
 ## Old labels
 
 Earlier pages of this book, the project's specifications and its code
@@ -585,6 +591,7 @@ numbers so:
 | S33 | 24 |
 | S32 | 25 |
 | S37 | 26 |
+| S38 | 27 |
 
 Rules 5 and 6 have no old label in the book. S22 (the simulation only
 reads the programs) is not a check on a program: see

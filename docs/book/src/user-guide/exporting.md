@@ -158,6 +158,15 @@ program says to set Z zero and keep X and Y. The export's result and
 the setup sheet have the same turn line between the sides
 ([Programs by side](post-processors.md#programs-by-side)).
 
+An operation marked [Stop after](operations.md#stop-after-an-operation)
+ends its program, whichever way **Programs** is set. The programs are
+numbered on through the stop, `plaque-1-T1.nc` and `plaque-2-T1.nc`.
+Program Details says the stop before the program after it: *Stop after
+op3 `Screw holes`: Pin the stock through the four holes. Leave the stock
+where it is.* That program starts like any other, from safe Z with the
+spindle starting, and keeps work zero. The export's result and the
+setup sheet say the same.
+
 A tool that cuts nothing is not asked for. When an operation cuts
 nothing (a Surface Rough whose bit fits at none of its levels, a Pocket
 too narrow for its bit) and no operation beside it in the list cuts with

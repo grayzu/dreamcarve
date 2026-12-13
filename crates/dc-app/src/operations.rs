@@ -952,8 +952,14 @@ pub fn rows(app: &App) -> Vec<ListRow> {
 /// operation has no stop, or is disabled, which ignores it.
 #[must_use]
 pub fn stop_after(project: &Project, strings: &Strings, id: &OperationId) -> Option<String> {
-    let _ = (project, strings, id);
-    None
+    let op = project.operations.iter().find(|op| op.id() == id)?;
+    let stop = op.stop_after().filter(|_| op.enabled())?;
+    let note = stop.note.trim();
+    Some(if note.is_empty() {
+        strings.get(StrKey::OperationsStop).to_owned()
+    } else {
+        strings.fmt(StrKey::OperationsStopNote, &[("note", note)])
+    })
 }
 
 /// Whether a *Glue-up* divider follows operation `id` in the list

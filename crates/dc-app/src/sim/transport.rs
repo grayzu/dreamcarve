@@ -576,6 +576,7 @@ impl Transport {
             let stop = self
                 .stop_s
                 .iter()
+                .chain(&self.pauses_s)
                 .copied()
                 .filter(|&stop_s| now_s < stop_s - SAME_S && target >= stop_s)
                 .min_by(f64::total_cmp);
