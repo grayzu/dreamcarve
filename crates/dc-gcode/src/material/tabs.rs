@@ -49,6 +49,15 @@
 //! twice the slack is refused; one that, so narrowed, misses the body so
 //! thinned passes.
 //!
+//! **A model's tabs.** In a two-sided project every cutting move of an
+//! operation that is not a surface operation also misses each model's
+//! tab (capability 280): its bar across the cut round the model, up to
+//! its top as the program's side sees it, made by `dc_cam` as for the
+//! surface operations ([`dc_cam::surface::model_tab_bodies`]). The cutter
+//! is taken narrower and the bar thinner each by the slack; the bar has
+//! square sides and no cusp, so no margin of a radius is allowed. The
+//! surface operations are held to it by S23 to S25 (public rule 17).
+//!
 //! **Fail closed.** A Profile whose tabs do not resolve, or a lap a tab
 //! cannot be found on, is [`ExportError::SafetyCheckDefect`]; a cut
 //! whose position is not known in a program with tabs is
@@ -72,6 +81,11 @@ use crate::parse::Block;
 use crate::safety::{OpSpan, Tolerances, defect};
 use crate::transform::MachineTransform;
 
+/// A model's tab as every cut but a surface operation's must miss it,
+/// made from the project by `dc_cam` (capability 280): a description of
+/// the stock, no toolpath.
+pub(crate) type ModelTabBody = dc_cam::surface::ModelTabBody;
+
 /// The most a move is read at, between its ends, mm.
 const SAMPLE_STEP_MM: f64 = 0.05;
 
@@ -90,6 +104,8 @@ pub(crate) struct TabBodies {
     top_z_mm: f64,
     /// Where any body can be.
     bounds: Option<Rect>,
+    /// The models' tabs every cut but a surface operation's must miss.
+    models: Vec<ModelTabBody>,
 }
 
 /// One crossing cut's lap round one outline with tabs.
@@ -185,6 +201,14 @@ impl TabBodies {
         Ok(bodies)
     }
 
+    /// These bodies with the models' tabs `models` of the program's side
+    /// (capability 280), which every cut but a surface operation's must
+    /// miss.
+    pub(crate) fn with_model_tabs(mut self, models: Vec<ModelTabBody>) -> Self {
+        self.models = models;
+        self
+    }
+
     /// Adds the laps of one cut whose tabs are `spines`, cut on `side`
     /// of their outlines, `regions` its targets' regions for an Inside
     /// or Outside cut.
@@ -249,14 +273,15 @@ impl TabBodies {
     }
 
     /// S39 on the parsed program `blocks`: no cutting move of any span
-    /// goes into a tab's body (module docs).
+    /// goes into a tab's body, and none of a span that is not a surface
+    /// operation's into a model's tab (module docs).
     ///
     /// # Errors
     ///
-    /// [`ExportError::CutIntoTab`] at the first move that does;
-    /// [`ExportError::OffMaterial`] for a cut whose position is not
-    /// known; [`ExportError::SafetyCheckDefect`] for a check that could
-    /// not be finished.
+    /// [`ExportError::CutIntoTab`] or [`ExportError::CutIntoModelTab`] at
+    /// the first move that does; [`ExportError::OffMaterial`] for a cut
+    /// whose position is not known; [`ExportError::SafetyCheckDefect`]
+    /// for a check that could not be finished.
     pub(crate) fn check(
         &self,
         blocks: &[Block],
@@ -265,12 +290,39 @@ impl TabBodies {
         tolerances: Tolerances,
         spans: &[OpSpan<'_>],
     ) -> Result<(), ExportError> {
-        let Some(bounds) = self.bounds else {
+        let model_bounds = self
+            .models
+            .iter()
+            .map(ModelTabBody::bounds)
+            .reduce(|all, b| all.including(b.min).including(b.max));
+        if self.bounds.is_none() && model_bounds.is_none() {
             return Ok(());
-        };
+        }
+        let model_top_mm = self
+            .models
+            .iter()
+            .map(ModelTabBody::top_z_mm)
+            .fold(f64::NEG_INFINITY, f64::max);
         let mut cache: HashMap<(usize, u64), Pieces> = HashMap::new();
         for span in spans {
             let radius_mm = span.tool.diameter_mm / 2.0;
+            // A surface operation is held to a model's tab by rule 17.
+            let surface = matches!(
+                span.op,
+                Operation::SurfaceRough(_) | Operation::SurfaceFinish(_)
+            );
+            let models: &[ModelTabBody] = if surface { &[] } else { &self.models };
+            let model_bounds = model_bounds.filter(|_| !models.is_empty());
+            let placed_top_mm = if self.bounds.is_some() {
+                self.top_z_mm
+            } else {
+                f64::NEG_INFINITY
+            };
+            let top_mm = if model_bounds.is_some() {
+                placed_top_mm.max(model_top_mm)
+            } else {
+                placed_top_mm
+            };
             let moves = blocks
                 .iter()
                 .filter(|b| span.lines.contains(&b.line))
@@ -289,11 +341,13 @@ impl TabBodies {
                     transform.project_z(from_z, mv.units),
                     transform.project_z(to_z, mv.units),
                 );
-                if from_z.min(to_z) + slack_mm >= self.top_z_mm {
+                if from_z.min(to_z) + slack_mm >= top_mm {
                     continue;
                 }
                 let path = project_path(mv, transform).ok_or_else(unknown)?;
-                if !near(bounds_of(path), bounds, radius_mm) {
+                let near_placed = self.bounds.filter(|b| near(bounds_of(path), *b, radius_mm));
+                let near_model = model_bounds.filter(|b| near(bounds_of(path), *b, radius_mm));
+                if near_placed.is_none() && near_model.is_none() {
                     continue;
                 }
                 let cutter_mm = radius_mm - slack_mm;
@@ -313,7 +367,7 @@ impl TabBodies {
                     #[allow(clippy::cast_precision_loss, reason = "a step count far below 2^52")]
                     let t = k as f64 / steps as f64;
                     let z_mm = from_z + (to_z - from_z) * t;
-                    if z_mm + slack_mm >= self.top_z_mm {
+                    if z_mm + slack_mm >= top_mm {
                         continue;
                     }
                     let p = if length_mm > EPS_MM {
@@ -321,11 +375,11 @@ impl TabBodies {
                     } else {
                         path.end
                     };
-                    if !near(Rect::from_point(p), bounds, cutter_mm) {
-                        continue;
-                    }
-                    if let Some((tab, top_mm)) =
-                        self.cut_at(p, z_mm + slack_mm, cutter_mm, slack_mm, &mut cache)?
+                    if let Some(bounds) = near_placed
+                        && z_mm + slack_mm < self.top_z_mm
+                        && near(Rect::from_point(p), bounds, cutter_mm)
+                        && let Some((tab, top_mm)) =
+                            self.cut_at(p, z_mm + slack_mm, cutter_mm, slack_mm, &mut cache)?
                     {
                         return Err(ExportError::CutIntoTab {
                             line: mv.line,
@@ -333,6 +387,24 @@ impl TabBodies {
                             tab,
                             z_mm,
                             top_mm,
+                        });
+                    }
+                    // The cutter narrowed by the slack reaches the bar
+                    // thinned by it.
+                    let within_mm = cutter_mm - slack_mm;
+                    if near_model.is_none() || within_mm <= 0.0 {
+                        continue;
+                    }
+                    if let Some(body) = models.iter().find(|body| {
+                        z_mm + slack_mm < body.top_z_mm() && body.reaches(p, within_mm)
+                    }) {
+                        return Err(ExportError::CutIntoModelTab {
+                            line: mv.line,
+                            op: span.op.id().clone(),
+                            tab: body.tab().clone(),
+                            instance: body.instance().clone(),
+                            z_mm,
+                            top_mm: body.top_z_mm(),
                         });
                     }
                 }

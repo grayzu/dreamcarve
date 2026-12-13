@@ -304,3 +304,76 @@ fn generated_profiles_keep_their_tabs_under_s39() {
         }
     }
 }
+
+/// Acceptance 277: an Inlay's cut-out on the male board leaves the tabs
+/// its request places, as the On line Profile it is. A cut-out run made
+/// with no tab request, which runs along its path through the board and
+/// rises nowhere, handed to the emitter as the cut-out of the Inlay that
+/// asks for four tabs, is refused naming the Inlay and one of them, on
+/// all six post-processors; the run generated with the request is
+/// written. S9 holds the cut-out's straight plunges only, so the run
+/// through passes it.
+#[test]
+fn s39_refuses_an_inlay_cut_out_through_its_tabs() {
+    use super::inlay::{cut_out, four_tabs, inlay, two_shapes};
+    use dc_project::{Board, InlayOp};
+    let op = InlayOp {
+        cut_out: Some(cut_out(Some(four_tabs()))),
+        ..inlay(Board::Male, "t2", 1.0, 6.0)
+    };
+    let blind = InlayOp {
+        cut_out: Some(cut_out(None)),
+        ..op.clone()
+    };
+    for post in POSTS {
+        let mut project = two_shapes();
+        project.post_processor = PostProcessorRef::latest(post).expect("bundled");
+        project.operations = vec![Operation::Inlay(op.clone())];
+        // The male board's runs as `from` generates them, each the run of
+        // the Inlay that asks for the tabs.
+        let runs = |from: &InlayOp| -> Vec<EmitOp> {
+            let mut made = project.clone();
+            made.operations = vec![Operation::Inlay(from.clone())];
+            let (runs, _) = dc_cam::generate_inlay_board(&made, from, Board::Male).unwrap();
+            runs.into_iter()
+                .map(|run| EmitOp {
+                    op: Operation::Inlay(op.clone()),
+                    tool: project
+                        .tools
+                        .iter()
+                        .find(|t| t.id == run.tool)
+                        .cloned()
+                        .expect("the run's tool"),
+                    toolpath: run.toolpath,
+                    holes: None,
+                    label: run.label,
+                    board: run.board,
+                    face: dc_project::Face::Top,
+                })
+                .collect()
+        };
+        let through = emit_programs(
+            &project,
+            &runs(&blind),
+            ProgramSplit::ProgramPerTool,
+            "2026-12-12",
+        )
+        .map(|_| ());
+        let named = match &through {
+            Err(e @ ExportError::CutIntoTab { op: at, tab, .. }) => {
+                *at == op.id
+                    && e.to_string().contains(&format!("operation `{}`", op.id))
+                    && e.to_string().contains(&format!("tab `{tab}`"))
+            }
+            _ => false,
+        };
+        assert!(named, "{post}: {through:?}");
+        let kept = emit_programs(
+            &project,
+            &runs(&op),
+            ProgramSplit::ProgramPerTool,
+            "2026-12-12",
+        );
+        assert!(kept.is_ok(), "{post}: {kept:?}");
+    }
+}

@@ -30,6 +30,8 @@ mod common;
 mod held;
 #[path = "sides/holes.rs"]
 mod holes;
+#[path = "sides/model_tab_cuts.rs"]
+mod model_tab_cuts;
 #[path = "sides/programs.rs"]
 mod programs;
 #[path = "sides/spoon.rs"]

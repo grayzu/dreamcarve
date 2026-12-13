@@ -95,7 +95,7 @@ use crate::arcfit::{self, EmitOptions, Fitted, SubArc};
 use crate::ascii;
 use crate::canned::{Cycle, CycleWords, Step, steps_at_hole};
 use crate::format::{decimal_places, format_fixed, format_number, read_back};
-use crate::material::{Material, TabBodies, TabSpine};
+use crate::material::{Material, ModelTabBody, TabBodies, TabSpine};
 use crate::parse::{ArcWords, Block, MachineMove, MachinePosition, MotionKind};
 use crate::safety::{self, DWELL_TOLERANCE_S, Extents, OpSpan, Tolerances};
 use crate::transform::MachineTransform;
@@ -619,6 +619,7 @@ pub fn emit_programs(
                 in_setup.chunk_by(|a, b| a.tool.id == b.tool.id).collect()
             }
         };
+        let model_tabs = model_tabs_of(project, setup)?;
         for run in runs {
             // The first program of a part after a stop names the stop.
             let stop = (setup.board == Board::Female
@@ -639,6 +640,7 @@ pub fn emit_programs(
                 solid.as_ref(),
                 stop,
                 &cutting,
+                &model_tabs,
             )?;
             if let Some(note) = program.stop.as_mut() {
                 note.tool_kept = last_tool.as_ref() == run.first().map(|e| &e.tool.id);
@@ -924,9 +926,29 @@ pub(crate) fn emit_with(
         solid.as_ref(),
         None,
         &cutting_on(ops, setup.face, setup.board),
+        &model_tabs_of(project, setup)?,
     )?;
     warnings.extend(emitted);
     Ok((program, warnings))
+}
+
+/// The models' tabs every program of `setup` must miss but in its
+/// surface operations (S39; twins-and-through capability 280), made from
+/// `project` itself, whose operations of both sides say where the cut
+/// round each model goes: those of `setup`'s side of the stock; none on
+/// a male board, which holds no model, nor with one side.
+///
+/// # Errors
+///
+/// [`ExportError::HoldUnknown`] when a tab's body cannot be made: a tab
+/// not known is not cut past.
+fn model_tabs_of(project: &Project, setup: Setup) -> Result<Vec<ModelTabBody>, ExportError> {
+    if setup.board != Board::Female {
+        return Ok(Vec::new());
+    }
+    dc_cam::surface::model_tab_bodies(project, setup.face).map_err(|e| ExportError::HoldUnknown {
+        reason: format!("a model's tab cannot be made: {e}"),
+    })
 }
 
 /// The enabled entries of `ops` cut from `face` on `board` that cut
@@ -1317,10 +1339,11 @@ pub(crate) fn side_lines(post: &PostProcessor, face: Face, flip: Flip) -> [Strin
 /// (stop-after spec, capability 241; S38).
 /// `cutting`, every run of the program's side and board that cuts
 /// something, in this program or another: the Profiles among them cross
-/// the tabs S39 holds every cut of this program to.
+/// the tabs S39 holds every cut of this program to; `model_tabs`, the
+/// models' tabs it holds every cut but a surface operation's to.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the runs, how they are written, and the setup and stop they are written for"
+    reason = "the runs, how they are written, the setup and stop they are written for, and the tabs they miss"
 )]
 fn emit_enabled(
     project: &Project,
@@ -1331,6 +1354,7 @@ fn emit_enabled(
     solid: Option<&Solid>,
     stop: Option<&Operation>,
     cutting: &[&EmitOp],
+    model_tabs: &[ModelTabBody],
 ) -> Result<(Program, Vec<ExportWarning>), ExportError> {
     let control = post.feed_speed.spindle_control;
     let manual = control == SpindleControl::Manual;
@@ -1873,8 +1897,11 @@ fn emit_enabled(
         &spans,
     )?;
     // S39: no cut of any operation goes into a tab, the tabs and what
-    // the Profiles that cross them leave standing made from the project.
-    TabBodies::of(project, cutting)?.check(&blocks, post, &transform, tolerances, &spans)?;
+    // the Profiles that cross them leave standing made from the project;
+    // and none but a surface operation's into a model's tab.
+    TabBodies::of(project, cutting)?
+        .with_model_tabs(model_tabs.to_vec())
+        .check(&blocks, post, &transform, tolerances, &spans)?;
     let pauses = pauses(&text, &blocks);
 
     Ok((

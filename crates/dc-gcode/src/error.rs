@@ -257,6 +257,28 @@ pub enum ExportError {
         /// The tab's top, mm above stock bottom.
         top_mm: f64,
     },
+    /// S39: a cutting move of an operation that is not a surface
+    /// operation takes its tool into a model's tab, below its top, across
+    /// the cut round the model (`docs/specs/phase-7/twins-and-through.md`,
+    /// capability 280). Only the surface operations leave a model's tab;
+    /// a Profile round the model does not rise over it.
+    #[error(
+        "emitted line {line} takes operation `{op}`'s tool into tab `{tab}` of the model of instance `{instance}` at {z_mm:.4} mm above stock bottom; the tab stands to {top_mm:.4} mm and holds the model, and only a surface operation leaves a model's tab: keep this cut above the tab's top, cut round the model with surface operations, or move the tab; nothing is exported"
+    )]
+    CutIntoModelTab {
+        /// 1-based line number in the program.
+        line: usize,
+        /// The operation whose move it is.
+        op: OperationId,
+        /// The tab it cuts into.
+        tab: TabId,
+        /// The model's instance the tab stands on.
+        instance: InstanceId,
+        /// The tool's tip there, mm above stock bottom.
+        z_mm: f64,
+        /// The tab's top, mm above stock bottom.
+        top_mm: f64,
+    },
     /// One program would cut on two boards (#498): the stock and an
     /// Inlay's male board are two setups, each with its own programs.
     #[error(

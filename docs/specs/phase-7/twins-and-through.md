@@ -18,9 +18,10 @@ from two notes of their end-to-end testing:
 **Augments:** `two-sided.md` (capabilities 155–170, acceptance
 195–207, S28–S30), phase 1 acceptance 5 and S1 (the through cut), and
 `contour-heightmap.md` (171–187, 208–219, S31, slices 37–45), which
-ships in the same release. Numbering: capabilities 188–199, 223 and
-233–237 and 276, acceptance tests 220–229, 248, 258–263 and 277–279,
-safety rules S32, S33, S36 and S39, slices 46–51, 65, 66 and 70 (200–214,
+ships in the same release. Numbering: capabilities 188–199, 223,
+233–237, 276 and 280, acceptance tests 220–229, 248, 258–263, 277–279
+and 281–282, safety rules S32, S33, S36 and S39, slices 46–51, 65, 66, 70
+and 71 (200–214,
 230–239 and S34–S35 are `both-ways-and-carved-inlay.md`'s, 215–222
 and 240–247 `rough-leave-and-air-cuts.md`'s; renumbered 2026-12-10).
 **Decision records:** ADR-0002 (project format): one format bump,
@@ -544,6 +545,10 @@ their tabs, Height and all, byte for byte.
      it from its own bed, and S36 checks it.
      - Twins have no tabs of their own (189, amended). Moving a Profile
      to the other side moves no tab.
+     - A shape replaced by a join or a boolean takes its tabs as its
+     placed tabs go: to the new shape that inherits it, each re-seated on
+     its outline with its id, width, thickness and shape; with no heir,
+     they go with it. Either way in the one undo step.
 236. **Files and turning over.** No format bump: format 34 is
      unreleased, and a model tab gains `shape`, absent when Rect.
      - **A Profile tab on a drawn shape in a two-sided file** (format 33
@@ -639,7 +644,8 @@ two-sided projects alike, and changes no program that keeps its tabs.
      part; nothing is exported*.
      - A model's tab on a model is held as before, by S23 to S25
      (public rule 17), for every surface operation of both sides; this
-     rule does not read it (sub-decision 4).
+     rule does not read it (sub-decision 4). Every other cut is held to
+     it by 280.
 
 | # | Sub-decision | Why |
 | --- | --- | --- |
@@ -649,6 +655,77 @@ two-sided projects alike, and changes no program that keeps its tabs.
 | 4 | A model's tab on a model stays with rule 17 (proposed, taken) | its body, the bar of 163, is made by the surface operations' own code, which already holds every move of them; a Profile on a model's outline does not rise over a model's tab, which open question 20 asks about |
 | 5 | Tolerance: a tenth of the crossing tool's radius and the slack (proposed, taken) | the body has thin cusps where a tab's end meets the trench's far edge, which an Inside Profile's ramp in the waste or a relief notch grazes by hundredths of a millimeter; the same margin S9 allows a plunge |
 | 6 | A Profile that cuts nothing crosses nothing (proposed, taken) | nothing of it is cut, so it leaves no tab: a Profile whose tool is too wide for its shape adds no body for others to miss |
+
+### No cut goes into a model's tab (amendment, slice 71)
+
+**Open question 20, answered as proposed and taken while slice 71 was
+built, for the maintainer's review.** A Profile may target a model's
+instance and cut its outline, and nothing made it rise over the
+model's tabs (163) or refused its cut through them. Measured on the
+committed two-sided fixture: a Profile round the ball 12 mm deep from
+either face cut 2 mm off every tab and was written, on every
+post-processor, since what was left still held the ball (S29); so was a
+Pocket, a Drill, an Engrave or a V-Carve across a tab's bar. With no
+surface operation, a Profile through the stock round the ball cut every
+tab away and was written: S29 asks nothing of a project whose
+operations are all on one side. Only a cut that left the ball loose from
+both sides was refused, as `PartLoose`, whose message says to add tabs
+the project already has. A one-sided project has no model's tab
+(validation refuses one, 155), so nothing changes there: a Profile's own
+tabs on a model's outline are placed tabs, held by 276.
+
+280. **No cut goes into a model's tab** (S39, extended). In a two-sided
+     project, before a program is written, no cutting move of an
+     operation that is not a surface operation (a Profile, Pocket, Drill,
+     Bore, Engrave, V-Carve, Inlay or Photo V-Carve) may take the tool
+     into a model's tab below its top.
+     - **The tab's body** is made from the project, never from a
+     toolpath, by the code rule 17 holds the surface operations to: in
+     plan the tab's **bar** (163; two-sided design, "Model tabs"), as
+     wide as the tab, square to the chord of its stretch of outline,
+     outward from the model, less the models' outline, and ending at the
+     first other model; in height up to the tab's top as the program's
+     side's view reads it, half the tab's thickness above the edge line
+     there, never above the stock top. The tool, a cylinder from its tip
+     up, goes into it below the top wherever it reaches the bar.
+     - **The bar is a tab across the cut round the model.** It holds
+     where the cutter of an enabled operation of either side that names
+     the model can be: over a surface operation's domain grown by its
+     tool's radius, and within a tool's diameter (and a lead's arc) of
+     the model's outline for any other operation that names it; each
+     brought to the program's side through the turn (S30). Beyond that
+     the bar is standing stock: an alignment hole drilled through in
+     line with a tab is not in it. A model no operation names has no cut
+     round it, and no tab body; S29 holds it.
+     - **The moves, the cutter and the tolerance** are 276's: every
+     cutting move of the program's operations but its surface
+     operations, read at both ends and at most every 0.05 mm, the tool a
+     cylinder of its full radius from its tip up, taken narrower and the
+     bar thinner each by S9's slack. So a cut that reaches into the bar
+     by more than twice the slack below the top less the slack is
+     refused. No tenth of a radius is allowed: the bar has square sides
+     and no cusp.
+     - **The generator is not changed.** A Profile round a model still
+     cuts the model's outline at its depth all round; one that would
+     cut a tab stops every export path with **`CutIntoModelTab`**:
+     *emitted line 57 takes operation `o6`'s tool into tab `tab1` of the
+     model of instance `i1` at 14.0000 mm above stock bottom; the tab
+     stands to 16.0000 mm and holds the model, and only a surface
+     operation leaves a model's tab: keep this cut above the tab's top,
+     cut round the model with surface operations, or move the tab;
+     nothing is exported*.
+     - A tab whose body cannot be made (its model cannot be read, or no
+     edge line can be read where it stands) stops export with
+     `HoldUnknown`: a tab not known is not cut past.
+
+| # | Sub-decision | Why |
+| --- | --- | --- |
+| 1 | S39 extended (public rule 28), not a rule of its own (proposed, taken) | one rule, *no cut goes into a tab*, checked in one place of the emitter on the written text |
+| 2 | The body is the bar of `model_tab.rs`, with its top from the side's own edge line (proposed, taken) | the code that holds every surface operation to the tab (rule 17) is the one definition; the check and the surface operations cannot disagree on where the tab is |
+| 3 | The bar holds only across the cut round the model (proposed, taken) | rule 17's bar runs as far as its operation cuts and a cutter more, out to the corner of the box round it; the committed two-sided fixture drills its alignment holes through in line with every tab, in stock nothing cuts round the model; a bar to the stock's edge would refuse it |
+| 4 | Surface operations are not held to it (proposed, taken) | rule 17 holds them, with their own exact tolerances, as before |
+| 5 | Tolerance: S9's slack, no tenth of a radius (proposed, taken) | the tenth of 276 is for the cusp where a placed tab's end meets the trench; a bar has none |
+| 6 | The generator is not changed; the check refuses and the message says what to do (proposed, taken) | a model's tab stands about the model's edge line, which only the surface code reads from the mesh; a Profile that rose over it would need that reading in the Profile generator, the safety pass's Profile rules and the preview: not a contained change. A Profile round a model is rare: the surface operations cut round it |
 
 ## What is refused
 
@@ -662,7 +739,9 @@ allowance of half the thickness or more; `middle ±` anything typed.
 Photo V-Carve, or anything but an operation's final depth.
 - `stock + …` in a depth field; any other name or formula.
 - Exporting with any error above, `shape_loose` (223) included.
-- Exporting a program with a cut into a tab (`CutIntoTab`; 276, S39).
+- Exporting a program with a cut into a tab (`CutIntoTab`; 276, S39),
+or with a cut but a surface operation's into a model's tab
+(`CutIntoModelTab`; 280, S39).
 - In a two-sided project: `--height` for a drawn shape's tab, and a
 tab Thickness above the stock's (`model_tab_size`; 233, 237).
 
@@ -793,6 +872,22 @@ stock's (195).
  tree. `tabs add`, `place`, `list` in a two-sided project. The
  maintainer's project of 2026-12-13, its tabs converted, checks with
  no `shape_loose` and no `tab_not_crossed`.
+281. **No cut into a model's tab** (280, S39). The committed two-sided
+ fixture with a Profile round the ball 12 mm deep from either face,
+ which cuts 2 mm into every tab and leaves the ball held, is refused
+ with `CutIntoModelTab` naming the Profile and a tab, through the whole
+ build and from the emitter given the runs, on all six
+ post-processors; 9 mm deep, above every tab, it is written. With its
+ surface operations removed, a Profile through the stock round the ball
+ is refused so. A Pocket, a Drill, an Engrave and a V-Carve across a
+ tab's bar, into it, are each refused by name on all six; above its top,
+ written. A shape replaced by a join takes its two-sided tabs to its
+ heir, re-seated, and with no heir they go (235).
+282. **Honest programs unchanged** (280). The committed two-sided
+ fixture, whose alignment holes are drilled through in line with its
+ tabs' bars, is written on all six post-processors with both sides'
+ programs; every committed project with tabs builds with no cut into a
+ tab (278); every committed program and golden is byte-equal.
 
 ## Safety requirements
 
@@ -820,15 +915,18 @@ written as an operation of its own side, by the code that does so
 today, so no program holds moves of both sides (S28). Twins whose
 shared settings differ stop export (`twin_differs`) rather than cut
 what the window shows as linked differently on each side.
-- **S39 No cut goes into a tab** (amendment, 276). Every cutting
-move of every operation of a written program misses the body of each
-tab of its side, made from the project as the stock the Profiles that
-cross the tab leave by the span rule (ADR-0005), with the tool taken as
-a cylinder of its radius from its tip up, within S9's slack and a
-tenth of the crossing tool's radius. A move into one is `CutIntoTab`,
-which stops every export path. It is checked on the written text, after
-S1–S38, by the emitter itself whatever its caller checked. Public rule
-28.
+- **S39 No cut goes into a tab** (amendment, 276; extended, 280). Every
+cutting move of every operation of a written program misses the body of
+each tab of its side, made from the project as the stock the Profiles
+that cross the tab leave by the span rule (ADR-0005), with the tool
+taken as a cylinder of its radius from its tip up, within S9's slack and
+a tenth of the crossing tool's radius. A move into one is `CutIntoTab`,
+which stops every export path. In a two-sided project every cutting move
+of an operation that is not a surface operation also misses each
+model's tab: its bar across the cut round the model, up to its top as
+the side sees it, within S9's slack; a move into one is
+`CutIntoModelTab`. It is checked on the written text, after S1–S38, by
+the emitter itself whatever its caller checked. Public rule 28.
 - **S36 A drawn part cut from both sides is never left loose.** In a
 two-sided project, S29's check asks of every drawn part (223) as of a
 model, from the same cells, the same resolved depths (S32) and the
@@ -890,6 +988,9 @@ Proposed entries:
   platforms in CI.
 - [ ] S39 refuses a cut into a tab on all six post-processors
   (acceptance 277), and every committed program with tabs is unchanged.
+- [ ] S39 refuses a cut into a model's tab on all six post-processors
+  (acceptance 281), and the committed two-sided fixture is written
+  (282).
 - [ ] S32, S33 and S36 have tests on written programs for all six
   post-processors.
 - [ ] Every committed program and golden byte-equal (neither feature
@@ -916,14 +1017,17 @@ failing.
 | 65  | **Two-sided tabs in the model**: `ModelTab` on drawn shapes and its `shape`, each side's view leaving it (234), S36, `tab_request_two_sided`, reading old files and turning over (236), the CLI (237); acceptance 258–262 | 48 |
 | 66  | **Two-sided tabs in the window and the book**: the Tab tool, the shape's Tabs group, the tab's Properties and bridge line, the Profile editor's line, the tree; the Tabs and Two-sided pages and their references; acceptance 263 | 65 |
 | 70  | **No cut into a tab**: the tab body from the project (`dc-gcode` `material/tabs.rs`), S39 in the emitter after the safety pass, `CutIntoTab`, the sabotage tests; the safety rules page (rule 28) and the Tabs page; acceptance 277–279 | 65 |
+| 71  | **No cut into a model's tab** (open question 20): the bar across the cut round the model from `dc-cam` `surface/boundary/model_tab.rs`, S39 extended in `material/tabs.rs`, `CutIntoModelTab`, the sabotage tests; a replaced shape's tabs (235); rule 28 on the safety rules page and the Tabs and Two-sided pages; acceptance 281–282 | 70 |
 
 
 ## Open questions
 
-Every question but 20 is decided: the maintainer answered 1–16 on
+Every question is decided: the maintainer answered 1–16 on
 2026-12-10, and 17–19, raised while slices 46–48 were built, on
-2026-12-11. Question 20 was raised while slice 70 was built. Where a row's answer has a **Proposed** part, the
-maintainer accepted it with the row.
+2026-12-11. Question 20 was raised while slice 70 was built and answered
+as proposed, and taken, by slice 71, for the maintainer's review. Where
+a row's answer has a **Proposed** part, the maintainer accepted it with
+the row.
 
 
 | # | Question | Options | Answer |
@@ -947,4 +1051,4 @@ maintainer accepted it with the row.
 | 17 | *To the middle* from both faces: how far past the middle does each side cut? | each by the through-cut allowance, overlapping by twice it; the two sides sharing one allowance | **Decided 2026-12-11** by the maintainer: *"yes, cut past middle extends into each hemisphere of the model by the through cut threshold"*: **each side** cuts past the middle by its through-cut allowance, so a pair overlaps by **twice** the allowance (195), as built. |
 | 18 | A drawn part whose cut reaches the stock's edge (a cut-out as large as the board): is it asked by the drawn-part check (223)? | asked, and found loose; not asked, held by what holds the board | **Agreed 2026-12-11** by the maintainer (*"sounds fair"*): **not asked**; the book states it as a limit of the check. Design open question 6. |
 | 19 | Does a Profile's tab request count as tabs for the drawn-part check (223)? | only placed tabs; the request too, placed as every generator places it | **Agreed 2026-12-11** by the maintainer: **the request counts**, placed first as generation places it. |
-| 20 | Should a Profile that cuts a model's outline rise over the model's tabs, and S39 hold it to them? | no, as built: a model's tabs are the surface operations' (163) and rule 17 holds them; yes, as a drawn shape's tab (234) | **Open.** Proposed: yes, in a later slice. As the code reads (no test yet), a Profile may target a model's instance, and nothing makes it rise over that model's tabs or refuses its cut through them; S39 does not read a model's tab (276, sub-decision 4). |
+| 20 | Should a Profile that cuts a model's outline rise over the model's tabs, and S39 hold it to them? | no, as built: a model's tabs are the surface operations' (163) and rule 17 holds them; yes, as a drawn shape's tab (234) | **Proposed, taken 2026-12-13** (slice 71, for the maintainer's review): S39 holds every cut but a surface operation's to a model's tab, its bar across the cut round the model (280); the Profile generator is not changed, and `CutIntoModelTab` says what to do. Measured before: a Profile 12 mm deep round the committed fixture's ball cut 2 mm off every tab and was written; with no surface operation, a through Profile cut every tab away and was written. |

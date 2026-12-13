@@ -435,10 +435,10 @@ pub(super) fn sized<'a>(project: &'a Project, ids: &'a [InstanceId]) -> Vec<&'a 
 /// Unless `keep`, the instances `from` go. For each pair of `inherit`, a
 /// shape of `from` and an index into `new`: an operation that targeted
 /// that shape, and an Inlay that had it in its boundary, has that new
-/// shape in its place, and its tabs move to the new shape, re-seated on
-/// its outline (it is placed as the old one was, so the tabs' points are
-/// in the same space). The other removed shapes leave every target list
-/// and their tabs go.
+/// shape in its place, and its tabs (placed, and a drawn shape's
+/// two-sided ones) move to the new shape, re-seated on its outline (it is
+/// placed as the old one was, so the tabs' points are in the same space).
+/// The other removed shapes leave every target list and their tabs go.
 ///
 /// # Errors
 ///
@@ -513,8 +513,12 @@ pub(super) fn replace(
             retarget(&mut inlay.boundary);
         }
     }
-    // An inherited shape's tabs go with its outline; the others' go.
+    // An inherited shape's tabs go with its outline; the others' go. A
+    // drawn shape's two-sided tabs (twins-and-through capability 235) as
+    // its placed tabs.
     next.tabs
+        .retain(|tab| !from.contains(&tab.instance) || heir(&tab.instance).is_some());
+    next.model_tabs
         .retain(|tab| !from.contains(&tab.instance) || heir(&tab.instance).is_some());
     for (old, index) in inherit {
         let (Some(new_instance), Some(shape)) = (added.get(*index), new.get(*index)) else {
@@ -531,12 +535,23 @@ pub(super) fn replace(
         // already.
         let mut moved = Project {
             tabs: Vec::new(),
+            model_tabs: Vec::new(),
             ..next.clone()
         };
         let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut next.tabs)
             .into_iter()
             .partition(|tab| &tab.instance == old);
         moved.tabs = mine
+            .into_iter()
+            .map(|mut tab| {
+                tab.instance = new_instance.id.clone();
+                tab
+            })
+            .collect();
+        let (mine, model_rest): (Vec<_>, Vec<_>) = std::mem::take(&mut next.model_tabs)
+            .into_iter()
+            .partition(|tab| &tab.instance == old);
+        moved.model_tabs = mine
             .into_iter()
             .map(|mut tab| {
                 tab.instance = new_instance.id.clone();
@@ -551,6 +566,8 @@ pub(super) fn replace(
         );
         next.tabs = rest;
         next.tabs.extend(moved.tabs);
+        next.model_tabs = model_rest;
+        next.model_tabs.extend(moved.model_tabs);
     }
     next.instances.retain(|i| !from.contains(&i.id));
     let at = position.min(next.instances.len());
