@@ -918,7 +918,7 @@ fn a_rough_of_separate_blocks_to_their_edges_cuts_nothing_and_says_so() {
         boundary: dc_project::Boundary::ToModelEdge,
         ..big_rough()
     };
-    let (cuts, unreached) = read_out(&with_ops(apart((4.0, 2.5)), &[edge.clone()]));
+    let (cuts, unreached) = read_out(&with_ops(apart((4.0, 2.5)), std::slice::from_ref(&edge)));
     assert!(!cuts, "the rough of separate blocks cuts");
     assert!(unreached.cuts_nothing, "{unreached:?}");
     let around = SurfaceRoughOp {
