@@ -900,9 +900,10 @@ fn apart(slots_mm: (f64, f64)) -> Project {
 /// capability 280, acceptance 281): separate blocks roughed *To the
 /// model's edge* have no level to cut, since the slots between them are
 /// outside every outline and so kept, and the read-out says the rough
-/// cuts nothing, as its toolpath does. *Around the model* cuts round and between them
-/// and does not say so; nor does a rough of the same blocks under one
-/// outline, which cuts its margin.
+/// cuts nothing, as its toolpath does. *Around the model* cuts round
+/// and between them and does not say so; nor does a rough to the edge
+/// of blocks under one outline round the row with a slot 8 mm wide,
+/// which its bit fits.
 #[test]
 fn a_rough_of_separate_blocks_to_their_edges_cuts_nothing_and_says_so() {
     let read_out = |project: &Project| {
@@ -927,7 +928,7 @@ fn a_rough_of_separate_blocks_to_their_edges_cuts_nothing_and_says_so() {
     let (cuts, unreached) = read_out(&with_ops(apart((4.0, 2.5)), &[around]));
     assert!(cuts, "around the model cuts nothing");
     assert!(!unreached.cuts_nothing);
-    let (cuts, unreached) = read_out(&with_ops(slotted((4.0, 2.5)), &[edge]));
-    assert!(cuts, "one outline round the row cuts nothing");
+    let (cuts, unreached) = read_out(&with_ops(slotted((8.0, 2.5)), &[edge]));
+    assert!(cuts, "the 8 mm slot is not cut");
     assert!(!unreached.cuts_nothing);
 }

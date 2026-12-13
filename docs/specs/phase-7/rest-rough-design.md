@@ -214,8 +214,11 @@ Functional spec capabilities 244–247.
 - **`dc-cam`**, `surface/rough/rest/reach.rs` (a child of `rest`, so it
   uses `left_of`, `centres_at`, `chain_of` and the rough's `Setup`,
   `levels_for` and `level_areas_at`). `surface_unreached(project, op,
-  stop)` gives `Unreached { regions, area_mm2, places }` and keeps each
-  part's `Left_k` by level (private) for the share.
+  stop)` gives `Unreached { regions, area_mm2, places, cuts_nothing }`
+  and keeps each part's `Left_k` by level (private) for the share.
+  `cuts_nothing` (capability 280, slice 71) is true when no level's
+  `left_and_reached` reached anything: `left_of`'s reach, the area
+  inset by `R + A` less `REACH_SHORT_MM`, is empty at every level.
   `rest_reach_share(project, rest, tool, of, stop)` makes the rest's own
   areas at the root levels with `tool` (`Setup::with_tool`,
   `Surface::of_rough_with`: the tool need not be in the project), its
@@ -230,7 +233,10 @@ Functional spec capabilities 244–247.
 - **`dc-app::reach`**: `Ask` (`Unreached(op)`, `Share { rest, tool }`),
   `App::want_reach` (the frame's asks; a share asks for its read-out
   first), `reach_jobs(free)`, `reach_wants(key)`, `accept_reach`,
-  `reach_unreached`, `reach_share`, `execute`. Keys: FNV of the
+  `reach_unreached`, `reach_share`, `execute`. `unreached_line` takes
+  the rough's Boundary: a rough that cuts nothing reads
+  `unreached_cuts_nothing`, or under *To the model's edge*
+  `unreached_cuts_nothing_edge` (slice 71). Keys: FNV of the
   operation's generation digest (the rest's own when the project has
   it, else the rough's), the rest record and the tool record. 64 kept.
   `candidates(project, library, of)` and `add_command`

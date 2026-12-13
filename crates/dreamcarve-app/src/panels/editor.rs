@@ -670,12 +670,17 @@ fn render(
     // What a Surface Rough's bit left unreached, under its Rest of
     // (rest-rough addendum, capability 244): worked out off this thread
     // while the panel shows it.
-    if row.key == "rest_of" && matches!(cx.op, Operation::SurfaceRough(_)) {
+    if row.key == "rest_of"
+        && let Operation::SurfaceRough(rough) = cx.op
+    {
         crate::panels::reach::ask(ui.ctx(), dc_app::reach::Ask::Unreached(cx.op.id().clone()));
         let shown = cx.app.reach_unreached(cx.op.id());
-        if let Some(line) =
-            dc_app::reach::unreached_line(cx.strings, cx.project.display_units, &shown)
-        {
+        if let Some(line) = dc_app::reach::unreached_line(
+            cx.strings,
+            cx.project.display_units,
+            &rough.boundary,
+            &shown,
+        ) {
             row::hint(ui, &line);
         }
     }

@@ -297,8 +297,15 @@ fn rest_parts(
 /// opening by `reach_mm` ([`REACH_SHORT_MM`] short), opened by
 /// [`OPENING_MM`] so no skin along a reached wall is left.
 fn left_of(clearable: &[Region], reach_mm: f64) -> Vec<Region> {
+    left_and_reached(clearable, reach_mm).0
+}
+
+/// [`left_of`], and whether the rough reaches anything of `clearable`:
+/// whether its cutter, with its radial leave, fits anywhere in it
+/// ([`REACH_SHORT_MM`] short), which is where it lays rings.
+fn left_and_reached(clearable: &[Region], reach_mm: f64) -> (Vec<Region>, bool) {
     if clearable.is_empty() {
-        return Vec::new();
+        return (Vec::new(), false);
     }
     let by_mm = (reach_mm - REACH_SHORT_MM).max(0.0);
     let reached = boundary::grown(&boundary::inset(clearable, by_mm), by_mm);
@@ -308,9 +315,12 @@ fn left_of(clearable: &[Region], reach_mm: f64) -> Vec<Region> {
         difference(clearable, &reached, BOUNDARY_TOLERANCE_MM)
     };
     if raw.is_empty() {
-        return raw;
+        return (raw, !reached.is_empty());
     }
-    boundary::grown(&boundary::inset(&raw, OPENING_MM), OPENING_MM)
+    (
+        boundary::grown(&boundary::inset(&raw, OPENING_MM), OPENING_MM),
+        !reached.is_empty(),
+    )
 }
 
 /// The rest centers of one level: its area nested, each region's tool

@@ -21,7 +21,9 @@ use std::sync::Arc;
 
 use dc_job::reach::{Unreached, rest_reach_share, rest_rough_of, surface_unreached};
 use dc_library::{Library, LibraryToolId};
-use dc_project::{Operation, OperationId, Project, SurfaceRoughOp, Tool, ToolId, ToolKind, Units};
+use dc_project::{
+    Boundary, Operation, OperationId, Project, SurfaceRoughOp, Tool, ToolId, ToolKind, Units,
+};
 
 use crate::app::App;
 use crate::command::Command;
@@ -518,16 +520,27 @@ fn area_said(area_mm2: f64, units: Units) -> String {
 
 /// The read-out's line (capability 244): "Left unreached: 750 mm² in
 /// 309 places", "Nothing left unreached", or that it is being worked
-/// out; `None` when there is nothing to show.
+/// out; "This rough cuts nothing" for a rough that cuts nothing at all,
+/// with the *Around the model* suggestion when its `boundary` is *To the
+/// model's edge* (capability 280); `None` when there is nothing to show.
 #[must_use]
 pub fn unreached_line(
     strings: &Strings,
     units: Units,
+    boundary: &Boundary,
     shown: &Shown<Arc<Unreached>>,
 ) -> Option<String> {
     match shown {
         Shown::Working => Some(strings.get(StrKey::EditorUnreachedWorking).to_owned()),
         Shown::Unavailable => None,
+        Shown::Ready(unreached) if unreached.cuts_nothing => Some(
+            strings
+                .get(match boundary {
+                    Boundary::ToModelEdge => StrKey::EditorUnreachedCutsNothingEdge,
+                    _ => StrKey::EditorUnreachedCutsNothing,
+                })
+                .to_owned(),
+        ),
         Shown::Ready(unreached) if unreached.regions.is_empty() => {
             Some(strings.get(StrKey::EditorUnreachedNone).to_owned())
         }

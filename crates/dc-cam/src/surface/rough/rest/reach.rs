@@ -22,7 +22,7 @@
 //! Y-up: everything here is areas.
 
 use super::super::{Setup, Z_TOLERANCE_MM, level_areas_at, levels_for, parts_of, shape_of};
-use super::{centres_at, chain_of, left_of, with_targets};
+use super::{centres_at, chain_of, left_and_reached, with_targets};
 use crate::error::CamError;
 use crate::surface::Surface;
 use crate::surface::boundary::{self, BOUNDARY_TOLERANCE_MM};
@@ -46,6 +46,10 @@ pub struct Unreached {
     pub area_mm2: f64,
     /// How many pieces: the places.
     pub places: usize,
+    /// Whether the rough cuts nothing at all (capability 280): it has no
+    /// level, or at none of them does its bit, with its radial leave,
+    /// fit in its area. Its read-out then says so.
+    pub cuts_nothing: bool,
     /// What it left at each level, by part (each target on its own with
     /// several), its chain's first rough's levels highest first: what a
     /// rest rough of it rests on.
@@ -62,7 +66,7 @@ struct LeftAt {
 impl Unreached {
     /// `levels`, what was left at each level, joined in plan without the
     /// pieces under [`PLACE_MIN_MM2`].
-    fn of(levels: Vec<Vec<LeftAt>>) -> Self {
+    fn of(levels: Vec<Vec<LeftAt>>, cuts_nothing: bool) -> Self {
         let regions = pieces(
             levels
                 .iter()
@@ -73,6 +77,7 @@ impl Unreached {
         Self {
             area_mm2: area_mm2(&regions),
             places: regions.len(),
+            cuts_nothing,
             regions,
             levels,
         }
@@ -108,6 +113,7 @@ pub fn surface_unreached(
     let mut found = || -> Result<Option<Unreached>, CamError> {
         let setup = Setup::of(project, op)?;
         let mut levels = Vec::new();
+        let mut cuts = false;
         for part in parts(op) {
             let Some(areas) = part_areas(project, op, &part, &setup, stop)? else {
                 return Ok(None);
@@ -118,9 +124,11 @@ pub fn surface_unreached(
                 if stop() {
                     return Ok(None);
                 }
+                let (left_there, reached) = left_and_reached(&clearable, reach_mm);
+                cuts |= reached;
                 left.push(LeftAt {
                     z_mm,
-                    left: left_of(&clearable, reach_mm),
+                    left: left_there,
                 });
             }
             levels.push(left);
@@ -128,7 +136,7 @@ pub fn surface_unreached(
         if stop() {
             return Ok(None);
         }
-        Ok(Some(Unreached::of(levels)))
+        Ok(Some(Unreached::of(levels, !cuts)))
     };
     found().map_err(|e| e.for_op(&op.id))
 }

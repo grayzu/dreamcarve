@@ -83,6 +83,7 @@ fn the_read_out_is_worked_out_when_asked_and_kept_until_the_rough_changes() {
     let line = reach::unreached_line(
         h.app.strings(),
         h.app.project().display_units,
+        &rough(&h).boundary,
         &Shown::Ready(first.clone()),
     )
     .unwrap();
@@ -342,11 +343,11 @@ fn a_rough_that_cuts_nothing_says_so_and_suggests_around_the_model_at_the_edge()
         panic!("{shown:?}");
     };
     assert!(unreached.cuts_nothing, "{unreached:?}");
-    let line = |boundary| {
+    let line = |boundary: Boundary| {
         reach::unreached_line(
             h.app.strings(),
             h.app.project().display_units,
-            boundary,
+            &boundary,
             &shown,
         )
         .unwrap()

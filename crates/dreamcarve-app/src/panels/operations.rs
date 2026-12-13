@@ -776,7 +776,14 @@ fn rest_rough_items(
     let project = state.app.project();
     crate::panels::reach::ask(ui.ctx(), Ask::Unreached(of.clone()));
     let unreached = state.app.reach_unreached(of);
-    if let Some(line) = reach::unreached_line(strings, project.display_units, &unreached) {
+    let boundary = project.operations.iter().find_map(|o| match o {
+        dc_project::Operation::SurfaceRough(rough) if &rough.id == of => Some(&rough.boundary),
+        _ => None,
+    });
+    if let Some(boundary) = boundary
+        && let Some(line) =
+            reach::unreached_line(strings, project.display_units, boundary, &unreached)
+    {
         muted(ui, &line);
     }
     let nothing_left = matches!(&unreached, Shown::Ready(u) if u.regions.is_empty());

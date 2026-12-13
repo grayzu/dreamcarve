@@ -511,8 +511,9 @@ over the surface.
 281. **A rough that cuts nothing** (280). The mesh's three blocks, each
      with its own outline, roughed *To the model's edge*: the rough's
      toolpath has no cut and its read-out says it cuts nothing; *Around
-     the model*, and the blocks under one outline round the row, cut
-     and do not say so. A rough whose bit is too wide to fit anywhere
+     the model* cuts round and between them, and so does *To the
+     model's edge* on blocks under one outline round the row with a
+     slot 8 mm wide, and neither says so. A rough whose bit is too wide to fit anywhere
      reads "This rough cuts nothing" under any other boundary and adds
      the *Around the model* suggestion under *To the model's edge*; its
      panel shows that line and not "Nothing left unreached".

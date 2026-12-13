@@ -211,7 +211,7 @@ fn read_out(h: &H) -> String {
     dc_app::reach::unreached_line(
         app.strings(),
         app.project().display_units,
-        Boundary::ToModelEdge,
+        &Boundary::ToModelEdge,
         &shown,
     )
     .unwrap()

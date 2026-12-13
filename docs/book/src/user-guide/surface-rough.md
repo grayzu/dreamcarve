@@ -232,8 +232,12 @@ inlets it left marked, and after the 1/8 in rest rough. -->
 
 **How much it left.** Under **Rest of**, the panel of every Surface
 Rough says how much its bit could not reach, seen from above: *Left
-unreached: 750 mm² in 309 places*, or *Nothing left unreached*. A rest
-rough's line says what is still left after it. The line is worked out
+unreached: 750 mm² in 309 places*, or *Nothing left unreached*. A
+rough that cuts nothing at all says *This rough cuts nothing*; under
+*To the model's edge* it adds that **Around the model** cuts round and
+between the models, which a mesh of separate blocks needs to cut the
+slots between them. A rest rough's line says what is still left after
+it. The line is worked out
 while the panel is open, and can take a few seconds on a large map
 ([how it is measured](../reference/limits.md#rest-roughing-what-a-rough-left)).
 
