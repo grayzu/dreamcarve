@@ -879,3 +879,55 @@ fn the_read_out_and_the_share_stop_when_told() {
     let stopped = rest_reach_share(&project, &rest, &small(), &base, &mut || true).unwrap();
     assert_eq!(stopped, None);
 }
+
+/// [`slotted`]'s blocks with one outline each, as a mesh of separate
+/// blocks is outlined, and not one round the row.
+fn apart(slots_mm: (f64, f64)) -> Project {
+    let mut project = slotted(slots_mm);
+    let xs = [10.0, 20.0 + slots_mm.0, 30.0 + slots_mm.0 + slots_mm.1];
+    let definition = project
+        .definitions
+        .get_mut(&dc_project::DefinitionId::new("d-s"))
+        .unwrap();
+    definition.profiles = xs
+        .iter()
+        .map(|x| Polyline::rect(Point::new(*x, 10.0), 10.0, 30.0))
+        .collect();
+    project
+}
+
+/// A read-out that says the rough cuts nothing (rest-rough spec,
+/// capability 280, acceptance 281): separate blocks roughed *To the
+/// model's edge* have no level to cut, since the slots between them are
+/// outside every outline and so kept, and the read-out says the rough
+/// cuts nothing, as its toolpath does. *Around the model* cuts round and between them
+/// and does not say so; nor does a rough of the same blocks under one
+/// outline, which cuts its margin.
+#[test]
+fn a_rough_of_separate_blocks_to_their_edges_cuts_nothing_and_says_so() {
+    let read_out = |project: &Project| {
+        let rough = op_of(project, "o1");
+        let (toolpath, _) = generated(project, &rough);
+        let unreached = surface_unreached(project, &rough, &mut || false)
+            .unwrap()
+            .expect("not stopped");
+        (toolpath.moves.iter().any(Move::is_cut), unreached)
+    };
+    let edge = SurfaceRoughOp {
+        boundary: dc_project::Boundary::ToModelEdge,
+        ..big_rough()
+    };
+    let (cuts, unreached) = read_out(&with_ops(apart((4.0, 2.5)), &[edge.clone()]));
+    assert!(!cuts, "the rough of separate blocks cuts");
+    assert!(unreached.cuts_nothing, "{unreached:?}");
+    let around = SurfaceRoughOp {
+        boundary: dc_project::Boundary::AroundModel,
+        ..big_rough()
+    };
+    let (cuts, unreached) = read_out(&with_ops(apart((4.0, 2.5)), &[around]));
+    assert!(cuts, "around the model cuts nothing");
+    assert!(!unreached.cuts_nothing);
+    let (cuts, unreached) = read_out(&with_ops(slotted((4.0, 2.5)), &[edge]));
+    assert!(cuts, "one outline round the row cuts nothing");
+    assert!(!unreached.cuts_nothing);
+}

@@ -21,7 +21,7 @@ use dc_app::reach::{self, Answer, Answered, Ask, Shown};
 use dc_app::test_support::Harness;
 use dc_library::{LIBRARY_VERSION, Library, LibraryTool, LibraryToolId};
 use dc_project::test_support::{relief_project, tool_6_35_upcut};
-use dc_project::{Operation, OperationId, SurfaceRoughOp, Tool, ToolId, ToolKind};
+use dc_project::{Boundary, Operation, OperationId, SurfaceRoughOp, Tool, ToolId, ToolKind};
 
 fn op(id: &str) -> OperationId {
     OperationId::new(id)
@@ -312,4 +312,49 @@ fn a_library_bit_is_added_with_its_rest_rough_in_one_step() {
     );
     h.app.undo();
     assert_eq!(h.app.project(), &before);
+}
+
+/// Capability 280 and acceptance 281: a rough that cuts nothing at all
+/// (here the relief's, with a bit too wide to fit anywhere) reads so,
+/// not "Nothing left unreached"; under *To the model's edge* the line
+/// suggests *Around the model*, under any other boundary it does not.
+#[test]
+fn a_rough_that_cuts_nothing_says_so_and_suggests_around_the_model_at_the_edge() {
+    let mut project = relief_project();
+    project.tools.push(Tool {
+        id: ToolId::new("t9"),
+        name: "200 mm end mill".into(),
+        diameter_mm: 200.0,
+        ..tool_6_35_upcut()
+    });
+    for operation in &mut project.operations {
+        if let Operation::SurfaceRough(r) = operation
+            && r.id.as_str() == "o2"
+        {
+            r.tool = ToolId::new("t9");
+        }
+    }
+    let mut h = Harness::from_project(project);
+    h.app.want_reach(&[Ask::Unreached(op("o2"))]);
+    assert_eq!(h.reach(), 1);
+    let shown = h.app.reach_unreached(&op("o2"));
+    let Shown::Ready(unreached) = &shown else {
+        panic!("{shown:?}");
+    };
+    assert!(unreached.cuts_nothing, "{unreached:?}");
+    let line = |boundary| {
+        reach::unreached_line(
+            h.app.strings(),
+            h.app.project().display_units,
+            boundary,
+            &shown,
+        )
+        .unwrap()
+    };
+    assert_eq!(line(Boundary::AroundModel), "This rough cuts nothing");
+    assert_eq!(line(Boundary::WholeStock), "This rough cuts nothing");
+    assert_eq!(
+        line(Boundary::ToModelEdge),
+        "This rough cuts nothing. Set Boundary to Around the model to cut round and between the models"
+    );
 }

@@ -142,13 +142,35 @@ fn slotted(dir: &std::path::Path) -> PathBuf {
     path
 }
 
+/// [`slotted`] with the rough's end mill 200 mm wide, which fits
+/// nowhere on the map: the rough cuts nothing.
+fn too_wide(dir: &std::path::Path) -> PathBuf {
+    let bytes = std::fs::read(slotted(dir)).unwrap();
+    let mut project = dc_project::load(&bytes).unwrap().project;
+    let tool = project
+        .tools
+        .iter_mut()
+        .find(|t| t.name == "1/4 end mill")
+        .expect("the rough's end mill");
+    tool.diameter_mm = 200.0;
+    let path = dir.join("too_wide.dcv");
+    std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();
+    path
+}
+
 /// The window on [`slotted`], every group of a Surface Rough's panel
 /// open, settled.
 fn window(name: &str) -> H {
+    window_on(name, slotted)
+}
+
+/// The window on the project `make` writes, every group of a Surface
+/// Rough's panel open, settled.
+fn window_on(name: &str, make: fn(&std::path::Path) -> PathBuf) -> H {
     let dir = scratch(name);
     let dialogs = QueuedDialogs::default();
     let mut h = harness(
-        options(&dir.join("config"), Some(slotted(&dir)), &dialogs),
+        options(&dir.join("config"), Some(make(&dir)), &dialogs),
         1280.0,
         1400.0,
     );
@@ -186,7 +208,13 @@ fn read_out(h: &H) -> String {
     let app = h.state().app();
     let shown = app.reach_unreached(&OperationId::new("o1"));
     assert!(matches!(shown, Shown::Ready(_)), "{shown:?}");
-    dc_app::reach::unreached_line(app.strings(), app.project().display_units, &shown).unwrap()
+    dc_app::reach::unreached_line(
+        app.strings(),
+        app.project().display_units,
+        Boundary::ToModelEdge,
+        &shown,
+    )
+    .unwrap()
 }
 
 /// Acceptance 275 (capability 244): the rough's panel says, under Rest
@@ -202,6 +230,23 @@ fn a_roughs_panel_says_what_it_left_unreached() {
         "{line}"
     );
     assert!(has(&h, &line), "the panel shows {line}");
+}
+
+/// Acceptance 281 (capability 280): the panel of a rough that cuts
+/// nothing, *To the model's edge*, says so, and suggests *Around the
+/// model*, not "Nothing left unreached".
+#[test]
+fn a_rough_that_cuts_nothing_says_so_in_its_panel() {
+    let mut h = window_on("reach_nothing", too_wide);
+    open_operation(&mut h, "Rough");
+    reached(&mut h);
+    let line = read_out(&h);
+    assert_eq!(
+        line,
+        "This rough cuts nothing. Set Boundary to Around the model to cut round and between the models"
+    );
+    assert!(has(&h, &line), "the panel shows {line}");
+    assert!(!has(&h, "Nothing left unreached"));
 }
 
 /// Acceptance 275 (capability 245): *Add rest rough* says what the rough
