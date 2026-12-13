@@ -566,8 +566,13 @@ carved surface, and a two-sided job need.
     their own rule, the tab's width plus the bit's diameter along each
     one's path (a smooth tab's slope too), from that Profile's floor up
     to the tab's top. On a two-sided project a drawn shape's tab is
-    held from each side as that side sees it; a model's tab is held by
-    rule 17. The bit counts as a cylinder of its full width from its tip
+    held from each side as that side sees it. A model's tab holds every
+    cut but a surface operation's (a surface operation is held to it by
+    rule 17): its bar, as wide as the tab, from the model outward across
+    the cut round it (where the bit of an operation of either side that
+    names the model can reach), up to the tab's top as the side sees
+    it. A move may reach into the bar by twice rule 12's allowance, no
+    more. The bit counts as a cylinder of its full width from its tip
     up, and each move is read at least every 0.05 mm. A move may reach
     into a tab by a tenth of the crossing bit's radius and rule 12's
     allowance, no more. A move into a tab stops the export with an
@@ -578,6 +583,14 @@ carved surface, and a two-sided job need.
     that would clear across a tab is refused the same way: only the
     Profiles that cut the tab's outline rise over it
     ([Which cuts rise over a tab](operations/tabs.md#which-cuts-rise-over-a-tab)).
+    No cut but a surface operation's rises over a model's tab, a
+    Profile round the model's outline included: one that would cut it
+    is refused naming the model, for example ``emitted line 57 takes
+    operation `o6`'s tool into tab `tab1` of the model of instance `i1`
+    at 14.0000 mm above stock bottom; the tab stands to 16.0000 mm and
+    holds the model, and only a surface operation leaves a model's tab:
+    keep this cut above the tab's top, cut round the model with surface
+    operations, or move the tab; nothing is exported``.
 
 ## Old labels
 

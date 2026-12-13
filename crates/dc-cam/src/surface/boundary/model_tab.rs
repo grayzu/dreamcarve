@@ -40,22 +40,33 @@
 //! ([`TabFootprint`]) and a rough through [`Bridge::column`], the bar
 //! itself.
 //!
+//! **What else is held to it.** Every cut but a surface operation's is
+//! held to the same bar by the emitter (S39, twins-and-through
+//! capability 280), through [`bodies`]: the bar out to the stock's edge,
+//! up to its top as one side's view reads the edge line, and a tab only
+//! across the cut round the model, where the cutter of an operation that
+//! names the model can be. Beyond that it is standing stock.
+//!
 //! Y-up: an outline is made counter-clockwise by [`Contour::new`]
 //! whatever a file or a mirrored instance gave, so the outside is on
 //! the right of the way it runs, and the bar's direction is the chord's
 //! right-hand normal. Nothing else here reads a winding.
 
+use super::super::Surface;
+use super::super::held::no_view;
 use super::super::kept::Outline;
 use super::super::rim::{Rim, STRETCH_MM};
 use super::{
-    BOUNDARY_TOLERANCE_MM, Plan, TabFootprint, model_outline, single_region, stretch_of, united,
+    BOUNDARY_TOLERANCE_MM, Placed, Plan, TabFootprint, grown, model_outline, single_region,
+    stretch_of, target_of, united,
 };
+use crate::context::{check_diameter, thickness_mm, tool_of};
 use crate::error::{CamError, ModelTabProblem};
 use dc_geometry::{
     Contour, EPS_MM, Point, Polyline, Rect, Region, Vec2, Vertex, difference, intersection,
     nearest_point,
 };
-use dc_project::{InstanceId, ModelTab, OperationId, Project};
+use dc_project::{Face, InstanceId, ModelTab, Operation, OperationId, Project, TabId, Turn};
 use std::sync::Arc;
 
 /// How far outside the outline the edge line is read for a tab, mm:
@@ -410,4 +421,243 @@ fn on_outline(project: &Project, tab: &ModelTab) -> Option<(Polyline, f64)> {
     let at = instance.transform.apply(Point::new(tab.x_mm, tab.y_mm));
     let along_mm = nearest_point(&outline, at)?.along_mm;
     Some((outline, along_mm))
+}
+
+/// A model's tab as every cut but a surface operation's must miss it
+/// (S39; twins-and-through capability 280): its bar out to the stock's
+/// edge, from below up to its top as one side's view reads it, where the
+/// bar is across the cut round the model (module docs).
+#[derive(Debug, Clone)]
+pub struct ModelTabBody {
+    tab: TabId,
+    instance: InstanceId,
+    top_z_mm: f64,
+    bridge: Bridge,
+    across: Arc<Vec<Across>>,
+    turn: Turn,
+}
+
+/// Where the cutter of one operation that names a model can be beside
+/// it, in the frame of the side that operation cuts from.
+#[derive(Debug)]
+struct Across {
+    /// Whether the frame is the other side's from the body's.
+    turned: bool,
+    /// The edges of where the cutter can be over.
+    edges: Outline,
+    /// How far from them [`Outline::edge_distance_mm`] answers, mm.
+    reach_mm: f64,
+}
+
+impl Across {
+    /// True when a point within `within_mm` of `p` is where the cutter
+    /// can be over; and for a distance past what is indexed.
+    fn holds(&self, p: Point, within_mm: f64) -> bool {
+        within_mm >= self.reach_mm
+            || self.edges.contains(p)
+            || self
+                .edges
+                .edge_distance_mm(p)
+                .is_some_and(|d_mm| d_mm <= within_mm)
+    }
+}
+
+impl ModelTabBody {
+    /// The tab's id.
+    #[must_use]
+    pub const fn tab(&self) -> &TabId {
+        &self.tab
+    }
+
+    /// The model's instance the tab stands on.
+    #[must_use]
+    pub const fn instance(&self) -> &InstanceId {
+        &self.instance
+    }
+
+    /// The tab's top, mm above the stock bottom of the side's view.
+    #[must_use]
+    pub const fn top_z_mm(&self) -> f64 {
+        self.top_z_mm
+    }
+
+    /// The box round the bar, in the side's view.
+    #[must_use]
+    pub fn bounds(&self) -> Rect {
+        self.bridge.bounds()
+    }
+
+    /// True when a point within `within_mm` of `p`, in the side's view,
+    /// is in the body seen from above; and for some points that are not
+    /// (never false for one that is): within that of the bar outside the
+    /// models, and of where the cutter of an operation that names the
+    /// model can be.
+    #[must_use]
+    pub fn reaches(&self, p: Point, within_mm: f64) -> bool {
+        self.bridge.holds(p, within_mm)
+            && self.across.iter().any(|across| {
+                let at = if across.turned { self.turn.point(p) } else { p };
+                across.holds(at, within_mm)
+            })
+    }
+}
+
+/// The bodies of the tabs on models of `project` that the cuts of side
+/// `face` must miss (S39; twins-and-through capability 280), in the
+/// order of [`Project::model_tabs`]: none with one side, for a tab on a
+/// drawn shape (each side's view holds that as a Profile's), or for a
+/// model no enabled operation of either side names, round which nothing
+/// cuts. Each is made in `face`'s view: its bar as [`footprints`] makes
+/// it for every surface operation, run out to the stock's edge, its top
+/// from that view's edge line; across the cut round the model, which is
+/// where the cutter of each enabled operation of either side that names
+/// the model can be: a surface operation's over its domain, any other's
+/// within its widest tool's diameter, and a Profile's lead, of the
+/// model's outline.
+///
+/// # Errors
+///
+/// What stops a surface operation that names a tabbed model from being
+/// read ([`Surface::of_rough`], [`Surface::of_finish`]), a tool, a
+/// target or an outline that cannot be read, and
+/// [`CamError::SurfaceModelTab`] for a tab that cannot be made: a tab
+/// not known is not cut past.
+pub fn bodies(project: &Project, face: Face) -> Result<Vec<ModelTabBody>, CamError> {
+    if !project.stock.sides.is_two() {
+        return Ok(Vec::new());
+    }
+    let tabbed: Vec<&InstanceId> = {
+        let mut tabbed: Vec<&InstanceId> = Vec::new();
+        for tab in &project.model_tabs {
+            if !project.is_drawn_shape(&tab.instance) && !tabbed.contains(&&tab.instance) {
+                tabbed.push(&tab.instance);
+            }
+        }
+        tabbed
+    };
+    if tabbed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let turn = Turn::of(project).map_err(no_view)?;
+    let stock_top_z_mm = thickness_mm(project)?;
+    // How far the edges of where a cutter can be are asked about: past
+    // the widest tool's radius, the most a cut's tool is grown by.
+    let reach_mm = project
+        .tools
+        .iter()
+        .map(|t| t.diameter_mm / 2.0)
+        .filter(|r_mm| r_mm.is_finite())
+        .fold(0.0, f64::max)
+        + MODEL_REACH_MM;
+    // Where the cut round each tabbed model goes, and the first
+    // operation that cuts round it, which names an error.
+    let mut cut_round: Vec<(Vec<Across>, Option<OperationId>)> =
+        tabbed.iter().map(|_| (Vec::new(), None)).collect();
+    for side in [Face::Top, Face::Bottom] {
+        let view = project.on_side(side).map_err(no_view)?;
+        for operation in view.operations.iter().filter(|o| o.enabled()) {
+            let named: Vec<(usize, &InstanceId)> = tabbed
+                .iter()
+                .enumerate()
+                .filter(|(_, instance)| operation.targets().contains(instance))
+                .map(|(k, instance)| (k, *instance))
+                .collect();
+            if named.is_empty() {
+                continue;
+            }
+            let id = operation.id();
+            let swept: Vec<Vec<Region>> = match operation {
+                Operation::SurfaceRough(op) => {
+                    let surface = Surface::of_rough(&view, op)?;
+                    let area = grown(&surface.domain, surface.tip.radius_mm());
+                    named.iter().map(|_| area.clone()).collect()
+                }
+                Operation::SurfaceFinish(op) => {
+                    let surface = Surface::of_finish(&view, op)?;
+                    let area = grown(&surface.domain, surface.tip.radius_mm());
+                    named.iter().map(|_| area.clone()).collect()
+                }
+                other => {
+                    let mut widest_mm: f64 = 0.0;
+                    for tool in other.board_run_tools(dc_project::Board::Female) {
+                        let tool = tool_of(&view, id, tool)?;
+                        check_diameter(tool)?;
+                        widest_mm = widest_mm.max(tool.diameter_mm);
+                    }
+                    let lead_mm = match other {
+                        Operation::Profile(profile) => profile.lead.as_ref().map_or(0.0, |lead| {
+                            2.0 * lead.radius_mm.abs() + lead.overcut_mm.abs()
+                        }),
+                        _ => 0.0,
+                    };
+                    named
+                        .iter()
+                        .map(|(_, instance)| {
+                            let outline = model_outline(&view, id, instance)?;
+                            Ok(grown(&outline, widest_mm + lead_mm))
+                        })
+                        .collect::<Result<_, CamError>>()?
+                }
+            };
+            for (&(k, _), area) in named.iter().zip(swept) {
+                let Some(edges) = Outline::of(&area, reach_mm) else {
+                    continue;
+                };
+                if let Some((across, first)) = cut_round.get_mut(k) {
+                    across.push(Across {
+                        turned: side != face,
+                        edges,
+                        reach_mm,
+                    });
+                    first.get_or_insert_with(|| id.clone());
+                }
+            }
+        }
+    }
+    let view = project.on_side(face).map_err(no_view)?;
+    let stock = Rect {
+        min: Point::new(0.0, 0.0),
+        max: Point::new(project.stock.width_mm, project.stock.height_mm),
+    };
+    let mut bodies = Vec::new();
+    for (instance, (across, first)) in tabbed.iter().zip(cut_round) {
+        let Some(op) = first else {
+            continue;
+        };
+        let target = target_of(&view, &op, instance)?;
+        let outline = united(&target.outline);
+        let rim = match &target.placed {
+            Placed::Mesh { mesh, .. } => Rim::of(&outline, mesh, Some(turn.mid_z_mm())),
+            _ => None,
+        };
+        let targets = [(*instance).clone()];
+        let around = Around {
+            op: &op,
+            targets: &targets,
+            radius_mm: 0.0,
+            outline: &outline,
+            area: stock,
+            stock_top_z_mm,
+        };
+        let made = footprints(&view, &around, rim.as_ref())?;
+        let tabs = project
+            .model_tabs
+            .iter()
+            .filter(|tab| &tab.instance == *instance);
+        let across = Arc::new(across);
+        for (tab, footprint) in tabs.zip(made) {
+            let Plan::Bridge(bridge) = footprint.plan else {
+                continue;
+            };
+            bodies.push(ModelTabBody {
+                tab: tab.id.clone(),
+                instance: tab.instance.clone(),
+                top_z_mm: footprint.top_z_mm,
+                bridge,
+                across: Arc::clone(&across),
+                turn,
+            });
+        }
+    }
+    Ok(bodies)
 }

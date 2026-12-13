@@ -587,7 +587,10 @@ programs and the bottom side's. What DreamCarve checks for them:
   the safety pass all use it. A hole drilled from both sides meets
   itself.
 - **Model tabs stand.** No written move of any surface operation, on
-  either side, goes into a model's tab.
+  either side, goes into a model's tab (rule 17); and no move of any
+  other operation, a Profile round the model included, goes into one
+  below its top (rule 28): only the surface operations leave a model's
+  tabs.
 - **The part stays held** (rule 23), worked out from the project before
   anything is written: a model that both sides cut round, with no tab
   and no skin, stops the export for both sides

@@ -133,7 +133,9 @@ On the **Simulate** step, check that each tab stands in the cut before
 you export. Export checks it too: a program that would cut into a tab,
 such as a Pocket that clears across one or a second Profile of the same
 outline that does not rise over it, is not written
-([safety rule 28](../reference/safety-rules.md)). The warnings you are most likely to see:
+([safety rule 28](../reference/safety-rules.md)). Nor is a cut into a
+model's tab by anything but a surface operation: a Profile round a
+model does not rise over the model's tabs. The warnings you are most likely to see:
 
 - *Tabs on … touch or overlap*: they are joined into one longer tab. Use
   fewer or narrower tabs.

@@ -64,6 +64,7 @@ mod slope;
 mod tip;
 mod waterline;
 
+pub use boundary::model_tab::{ModelTabBody, bodies as model_tab_bodies};
 pub use drop::{
     MAX_SURFACE_CELLS, MIN_SURFACE_CELL_MM, asked_cell_mm, drop_tip_mm, limited_cell_mm,
 };

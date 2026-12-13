@@ -142,7 +142,13 @@ leave standing.
 
 ![The spoon's four model tabs on the Top side: a bar across the cut at the tip of the bowl, at each side of the bowl and at the end of the handle](figures/app/two-sided-tabs-top.png)
 
-A Profile, Pocket or Drill that crosses a model tab cuts it away.
+Only the surface operations leave a model's tabs. A Profile round the
+model, or a Pocket, Drill, Engrave or V-Carve across a tab's bar, does
+not rise over it: if it would cut into the tab below its top, export
+stops and names the operation and the tab
+([safety rule 28](../reference/safety-rules.md)). Keep that cut above
+the tab's top, cut round the model with surface operations, or move the
+tab.
 DreamCarve cannot tell whether your tabs are strong enough: keep them
 thick and wide.
 

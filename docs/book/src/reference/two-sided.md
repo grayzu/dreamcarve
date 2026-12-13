@@ -542,8 +542,14 @@ heightmap, which has no edge line, so it cannot carry model tabs:
 delete them. Its surface operations are not cut at all, with an error
 that names the tab.
 
-Other operations do not know a model's tabs: a Profile or a Pocket
-that crosses one cuts it away.
+Other operations do not rise over a model's tabs: a Profile round the
+model, or a Pocket, Drill, Engrave or V-Carve that crosses a tab's bar,
+would cut it away, so export refuses any of their moves into a tab
+below its top, naming the operation and the tab
+([rule 28](safety-rules.md)). The bar is a tab across the cut round the
+model: where the bit of an operation of either side that names the
+model can be. Beyond it the bar is standing stock, so an alignment hole
+drilled through in line with a tab is written.
 
 A model's tabs move with it, and through an update from its file each
 tab keeps its place round the outline, as a fraction of the way round
