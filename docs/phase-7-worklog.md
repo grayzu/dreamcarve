@@ -2764,3 +2764,5 @@ thickness or the work zero (the quick start edits the file there).
   replaced shape's two-sided tabs move to its successor or are removed.
   Both agents took 280/281/71, so the cuts-nothing read-out is now
   capability 283, acceptance 284, slice 72.
+  Gate on the merged tree (`ea1292b`): 5,502 passed, 0 failed, 59
+  ignored; fmt, clippy, check-headers, mdbook and cargo doc clean.
