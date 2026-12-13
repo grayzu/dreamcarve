@@ -580,14 +580,16 @@ pub fn drag(
     harness.run();
 }
 
-/// Draws frames until generation, the worker and any export plan are
-/// done, so nothing asks for another frame while a test drags or looks.
+/// Draws frames until generation, the worker, any export plan and what
+/// a rough could not reach are done, so nothing asks for another frame
+/// while a test drags or looks.
 pub fn settle(harness: &mut Harness<'_, Shell>) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
     while harness.state().app().generation().busy()
         || harness.state().worker_busy()
         || harness.state().export_planning()
         || harness.state().simulation_busy()
+        || harness.state().reach_busy()
     {
         assert!(std::time::Instant::now() < deadline, "the window settles");
         harness.step();

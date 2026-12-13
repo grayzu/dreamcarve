@@ -377,11 +377,16 @@ const CHANNELS: [f64; 4] = [0.5, 1.0, 1.5, 2.5];
 /// [`CHANNELS`] times `diameter_mm` wide at the page's level; the
 /// middle strip holds a traced island.
 fn channel_map(seed: u64, diameter_mm: f64) -> (String, (f64, f64)) {
+    channel_map_with(seed, diameter_mm, CHANNELS)
+}
+
+/// [`channel_map`] with channels `widths` times `diameter_mm` wide.
+fn channel_map_with(seed: u64, diameter_mm: f64, widths: [f64; 4]) -> (String, (f64, f64)) {
     let strip_mm = 12.0;
     let height = 70.0;
     let mut x = 6.0;
     let mut strips = Vec::new();
-    for (k, gap) in std::iter::once(0.0).chain(CHANNELS).enumerate() {
+    for (k, gap) in std::iter::once(0.0).chain(widths).enumerate() {
         x += gap * diameter_mm;
         strips.push(traced_rect(
             (x, 8.0),
@@ -1070,4 +1075,191 @@ fn a_rest_rough_of_the_dense_shore_and_the_channels_cuts_only_near_what_was_left
     rest_cuts_only_near_what_was_left("dense shore", &svg, size);
     let (svg, size) = channel_map(7, 6.35);
     rest_cuts_only_near_what_was_left("channels", &svg, size);
+}
+
+// What a rough leaves unreached and what a smaller bit would reach of it
+// (`docs/specs/phase-7/rest-rough.md`, capabilities 244 to 246,
+// acceptance 271, 272 and 274) on the generated maps, roughed with the
+// maintainer's settings. The independent measure is the simulation:
+// each run's own toolpath cut as wide as its bit and twice its Leave
+// across, so the skin it leaves counts as reached, as the read-out
+// counts it.
+
+/// The longest the read-out, or one bit's share, may take on the dense
+/// shore in a test build, s (capability 246).
+const REACH_BOUND_S: f64 = 20.0;
+
+/// The grid the reach is checked on, mm.
+const REACH_CELL_MM: f64 = 0.1;
+
+/// The stock after the first `runs` runs of `project`'s build, each cut
+/// as wide as its tool and twice `leave_mm`.
+fn simulated(project: &Project, runs: usize, leave_mm: f64) -> dc_job::sim::Heightfield {
+    let built = dc_job::build(project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
+    let mut generated = built.generated.unwrap();
+    for run in &mut generated {
+        run.tool.diameter_mm += 2.0 * leave_mm;
+    }
+    let planned =
+        dc_job::simulate::plan(project, &generated, &dc_job::EstimateConfig::default()).unwrap();
+    let board = &planned.boards[0];
+    let grid = dc_job::sim::Grid::of(
+        board.width_mm,
+        board.height_mm,
+        dc_job::sim::CellSpec::CellMm(REACH_CELL_MM),
+    )
+    .unwrap();
+    let stock = dc_job::sim::Heightfield::uncut(grid, board.thickness_mm).unwrap();
+    let all = board.sim_runs();
+    match dc_job::sim::build(stock, &all[..runs], 0, &mut |_, _| {}, &mut |_| true).unwrap() {
+        dc_job::sim::Outcome::Finished(field) => field,
+        dc_job::sim::Outcome::Stopped => panic!("not told to stop"),
+    }
+}
+
+/// Whether each cell of `field` on a page stands more than `leave_mm`
+/// and 0.05 mm over the surface; `None` for a cell off every page.
+fn standing_on_page(
+    field: &dc_job::sim::Heightfield,
+    models: &[Placed],
+    leave_mm: f64,
+) -> Vec<Option<bool>> {
+    let grid = *field.grid();
+    let mut out = Vec::new();
+    for j in 0..grid.ny() {
+        for i in 0..grid.nx() {
+            let p = grid.centre(i, j);
+            out.push(
+                on_page(models, p, 0.0)
+                    .map(|_| field.z_mm(i, j).unwrap() > surface_mm(models, p) + leave_mm + 0.05),
+            );
+        }
+    }
+    out
+}
+
+/// How long the read-out and each bit's share took on one map, s.
+struct Timed {
+    unreached_s: f64,
+    shares_s: Vec<(f64, f64)>,
+}
+
+/// Acceptance 271 and 272 on one map, `inverted` or not, roughed with
+/// the maintainer's settings: the area the rough leaves unreached on the
+/// page is the area of the cells the simulation leaves standing there
+/// after the rough, within 5 % and half a cell along its every edge; and
+/// for each of `bits` (end mill diameters), the share predicted is the
+/// share of those cells its rest rough, as *Add rest rough* makes it,
+/// built and cut after the rough, lowers, within two points.
+fn reach_on(name: &str, svg: &str, size: (f64, f64), inverted: bool, bits: &[f64]) -> Timed {
+    let rough = Rough {
+        inverted,
+        ..Rough::reported()
+    };
+    let leave_mm = rough.leave_mm;
+    let project = roughed(svg, size, &[(0.0, 0.0)], &rough);
+    let models = placed(&project, size);
+    let Operation::SurfaceRough(big) = project.operations[0].clone() else {
+        panic!("the rough is first");
+    };
+    let started = std::time::Instant::now();
+    let base = dc_job::reach::surface_unreached(&project, &big, &mut || false)
+        .unwrap()
+        .expect("not stopped");
+    let unreached_s = started.elapsed().as_secs_f64();
+    let page: Vec<dc_geometry::Region> = models
+        .iter()
+        .flat_map(|m| {
+            let rect = dc_geometry::Polyline::rect(
+                m.page.0,
+                m.page.1.x - m.page.0.x,
+                m.page.1.y - m.page.0.y,
+            );
+            dc_geometry::nest(vec![dc_geometry::Contour::new(rect).unwrap()])
+                .unwrap()
+                .0
+        })
+        .collect();
+    let on_page = dc_geometry::intersection(&base.regions, &page, 1e-4);
+    let worked_mm2 = dc_geometry::area_mm2(&on_page);
+    let edges_mm: f64 = on_page
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+        .map(|c| c.polyline().length_mm())
+        .sum();
+    let before = standing_on_page(&simulated(&project, 1, leave_mm), &models, leave_mm);
+    let stood = before.iter().filter(|s| **s == Some(true)).count() as f64;
+    let simulated_mm2 = stood * REACH_CELL_MM * REACH_CELL_MM;
+    let slack_mm2 = 0.05 * worked_mm2 + 0.5 * REACH_CELL_MM * edges_mm;
+    assert!(
+        (simulated_mm2 - worked_mm2).abs() <= slack_mm2,
+        "{name}: worked out {worked_mm2:.1} mm² on the page, simulated {simulated_mm2:.1} mm² (± {slack_mm2:.1})"
+    );
+    let mut shares_s = Vec::new();
+    for (k, diameter_mm) in bits.iter().enumerate() {
+        let tool = dc_project::Tool {
+            id: ToolId::new(format!("t{}", 20 + k)),
+            name: format!("{diameter_mm} mm end mill"),
+            diameter_mm: *diameter_mm,
+            ..project.tools[0].clone()
+        };
+        let rest = dc_job::reach::rest_rough_of(&big, &tool.id, dc_project::OperationId::new("o9"));
+        let started = std::time::Instant::now();
+        let predicted =
+            dc_job::reach::rest_reach_share(&project, &rest, &tool, &base, &mut || false)
+                .unwrap()
+                .expect("not stopped");
+        shares_s.push((*diameter_mm, started.elapsed().as_secs_f64()));
+        let mut built = project.clone();
+        built.tools.push(tool);
+        built.operations.push(Operation::SurfaceRough(rest));
+        let after = standing_on_page(&simulated(&built, 2, leave_mm), &models, leave_mm);
+        let lowered = before
+            .iter()
+            .zip(&after)
+            .filter(|(b, a)| **b == Some(true) && **a == Some(false))
+            .count() as f64;
+        let measured = lowered / stood;
+        assert!(
+            (predicted - measured).abs() <= 0.02,
+            "{name}, {diameter_mm} mm: predicted {:.1} %, built {:.1} %",
+            predicted * 100.0,
+            measured * 100.0
+        );
+    }
+    Timed {
+        unreached_s,
+        shares_s,
+    }
+}
+
+/// Acceptance 271, 272 and 274 on the dense shore (a level's outline over
+/// 11,000 sides) going down, and on the sweep's channels 0.4, 0.9, 1.5
+/// and 2.5 times the 1/4 in end mill wide going up (inlets between
+/// raised strips): the read-out and each share agree with the
+/// simulation, and on the dense shore each takes at most
+/// [`REACH_BOUND_S`].
+#[test]
+fn what_is_left_and_what_a_bit_reaches_agree_with_the_simulation() {
+    let bits = [3.175, 2.0, 1.5875, 1.0];
+    let (svg, size) = dense_shore();
+    let dense = reach_on("dense shore", &svg, size, true, &bits);
+    assert!(
+        dense.unreached_s <= REACH_BOUND_S,
+        "the read-out took {:.1} s",
+        dense.unreached_s
+    );
+    for (diameter_mm, share_s) in &dense.shares_s {
+        assert!(
+            *share_s <= REACH_BOUND_S,
+            "the {diameter_mm} mm share took {share_s:.1} s"
+        );
+    }
+    let (svg, size) = channel_map_with(7, 6.35, [0.4, 0.9, 1.5, 2.5]);
+    reach_on("channels", &svg, size, false, &bits);
 }

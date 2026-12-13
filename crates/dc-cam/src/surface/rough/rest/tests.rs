@@ -420,11 +420,12 @@ fn a_tool_no_smaller_clears_nothing() {
     );
 }
 
-/// Capability 227 and acceptance 255: a slot 1.05 times the small
-/// mill's diameter, with nothing left beside it, is cut as a full-width
-/// slot, which a Hint says once; a slot it fits with room does not.
+/// Capability 227 and acceptance 255, as amended by 247: a slot 1.05
+/// times the small mill's diameter, with nothing left beside it, is cut
+/// as a full-width slot to its floor, and no hint says so (the retired
+/// `rest_rough_slots`).
 #[test]
-fn a_slot_barely_wider_than_the_mill_is_a_hint() {
+fn a_slot_barely_wider_than_the_mill_is_cut_with_no_hint() {
     let rest = SurfaceRoughOp {
         leave_radial_mm: 0.0,
         leave_axial_mm: 0.0,
@@ -435,28 +436,23 @@ fn a_slot_barely_wider_than_the_mill_is_a_hint() {
         leave_axial_mm: 0.0,
         ..big_rough()
     };
-    let slots = |first_mm: f64| {
-        let project = with_ops(slotted((first_mm, 1.0)), &[rough.clone(), rest.clone()]);
-        let (_, warnings) = generated(&project, &rest);
-        warnings
-            .into_iter()
-            .filter(|w| w.code() == WarningCode::RestRoughSlots)
-            .collect::<Vec<_>>()
-    };
-    let narrow = slots(1.05 * 3.175);
-    assert_eq!(narrow.len(), 1, "{narrow:?}");
-    let Warning::RestRoughSlots {
-        places, deepest_mm, ..
-    } = &narrow[0]
-    else {
-        panic!("{narrow:?}");
-    };
-    assert_eq!(*places, 1);
+    let first_mm = 1.05 * 3.175;
+    let project = with_ops(slotted((first_mm, 1.0)), &[rough.clone(), rest.clone()]);
+    let (big, _) = generated(&project, &rough);
+    let (toolpath, warnings) = generated(&project, &rest);
     assert!(
-        (deepest_mm - (THICKNESS_MM - BOTTOM_MM)).abs() < 1e-6,
-        "{deepest_mm}"
+        warnings
+            .iter()
+            .all(|w| w.code().to_string() != "rest_rough_slots"),
+        "{warnings:?}"
     );
-    assert_eq!(slots(4.5), []);
+    let both = simulated(&[(&big, 3.175), (&toolpath, 3.175 / 2.0)]);
+    let in_slot = Point::new(20.0 + first_mm / 2.0, 25.0);
+    assert!(
+        height_at(&both, in_slot) <= BOTTOM_MM + 0.01,
+        "the slot is cut to {}",
+        height_at(&both, in_slot)
+    );
 }
 
 /// Capability 224, S14: `rest_of` must name an earlier enabled Surface
@@ -745,4 +741,141 @@ fn a_link_across_a_bay_of_what_was_cleared_is_refused() {
         Point::new(5.0, 5.0),
         tolerance_mm
     ));
+}
+
+// What a rough could not reach (`docs/specs/phase-7/rest-rough.md`,
+// capabilities 244 to 246, acceptance 271, 272 and 274) on the mesh:
+// slots 4 and 2.5 mm wide between the blocks, open at both ends.
+
+/// The area of the cap a disc of radius `reach_mm` takes from the mouth
+/// of a slot `width_mm` wide when it is as near the slot's corners as it
+/// may be, mm²: the segment its arc cuts off across the mouth.
+fn mouth_cap_mm2(reach_mm: f64, width_mm: f64) -> f64 {
+    let half_mm = width_mm / 2.0;
+    let d_mm = (reach_mm * reach_mm - half_mm * half_mm).sqrt();
+    reach_mm * reach_mm * (d_mm / reach_mm).acos() - d_mm * half_mm
+}
+
+/// What the big rough leaves of a slot `width_mm` wide and 30 mm long,
+/// mm²: the slot less the cap its reach takes from each mouth.
+fn slot_left_mm2(width_mm: f64) -> f64 {
+    width_mm * 30.0 - 2.0 * mouth_cap_mm2(3.175 + LEAVE_MM, width_mm)
+}
+
+/// Acceptance 271 on the mesh: the 6.35 mm rough, leaving 0.3 mm, leaves
+/// the two slots less the caps its 3.475 mm reach takes from their
+/// mouths, exactly within 0.5 %, in two places; the simulation of its
+/// toolpath, cut as wide as its reach, leaves the same within half a
+/// cell along the slots' edges.
+#[test]
+fn the_rough_leaves_the_slots_less_their_mouths() {
+    let project = with_ops(slotted((4.0, 2.5)), &[big_rough()]);
+    let rough = op_of(&project, "o1");
+    let unreached = surface_unreached(&project, &rough, &mut || false)
+        .unwrap()
+        .expect("not stopped");
+    let exact_mm2 = slot_left_mm2(4.0) + slot_left_mm2(2.5);
+    assert!(
+        (unreached.area_mm2 - exact_mm2).abs() <= 0.005 * exact_mm2,
+        "{} mm², not {exact_mm2} mm²",
+        unreached.area_mm2
+    );
+    assert_eq!(unreached.places, 2);
+    // The rough's own toolpath, cut as wide as its bit and its leave.
+    let (toolpath, _) = generated(&project, &rough);
+    let field = simulated(&[(&toolpath, 3.175 + LEAVE_MM)]);
+    let (nx, ny) = field.size();
+    // Cells between the blocks, in their row, standing over the floor
+    // and the leave; a cell centered on a block's side is half in it.
+    let mut left_cells = 0.0_f64;
+    for i in 0..nx {
+        for j in 0..ny {
+            let p = field.sample(i, j);
+            if !(p.x > 10.0 && p.x < 46.5 && p.y > 10.0 && p.y < 40.0)
+                || field.z_mm(i, j) <= BOTTOM_MM + LEAVE_MM + 0.05
+            {
+                continue;
+            }
+            let weight = [10.0, 24.0, 36.5].iter().fold(1.0_f64, |w, x0| {
+                let (a, b) = (*x0, x0 + 10.0);
+                if (p.x - a).abs() < 1e-6 || (p.x - b).abs() < 1e-6 {
+                    w.min(0.5)
+                } else if p.x > a && p.x < b {
+                    0.0
+                } else {
+                    w
+                }
+            });
+            left_cells += weight;
+        }
+    }
+    let simulated_mm2 = left_cells * GRID_MM * GRID_MM;
+    let edges_mm = 4.0 * 30.0;
+    assert!(
+        (simulated_mm2 - exact_mm2).abs() <= 0.5 * GRID_MM * edges_mm,
+        "simulated {simulated_mm2} mm², exact {exact_mm2} mm²"
+    );
+}
+
+/// Acceptance 272 on the mesh: the 3.175 mm end mill's rest reaches the
+/// 4 mm slot's leftover whole and none of the 2.5 mm slot's, the exact
+/// share within a point; the 1.5875 mm one reaches both.
+#[test]
+fn the_share_of_a_smaller_bit_is_the_slots_it_fits() {
+    let project = with_ops(slotted((4.0, 2.5)), &[big_rough()]);
+    let rough = op_of(&project, "o1");
+    let base = surface_unreached(&project, &rough, &mut || false)
+        .unwrap()
+        .expect("not stopped");
+    let share = |tool: Tool| {
+        let rest = rest_rough("o2", "o1", tool.id.as_str());
+        rest_reach_share(&project, &rest, &tool, &base, &mut || false)
+            .unwrap()
+            .expect("not stopped")
+    };
+    let exact = slot_left_mm2(4.0) / (slot_left_mm2(4.0) + slot_left_mm2(2.5));
+    let small_share = share(small());
+    assert!(
+        (small_share - exact).abs() <= 0.01,
+        "{small_share}, not {exact}"
+    );
+    let smaller_share = share(smaller());
+    assert!(smaller_share >= 0.99, "{smaller_share}");
+    // A bit no smaller reaches nothing.
+    assert!(share(tool_6_35_upcut()) <= 0.01);
+    // A bit that is not in the project is read as given.
+    let outside = Tool {
+        id: ToolId::new("t99"),
+        ..small()
+    };
+    assert!((share(outside) - small_share).abs() < 1e-9);
+}
+
+/// Capability 246 and acceptance 274: told to stop at any step, the
+/// read-out and the share stop there and give nothing; never told, they
+/// ask at least once a level.
+#[test]
+fn the_read_out_and_the_share_stop_when_told() {
+    let project = with_ops(slotted((4.0, 2.5)), &[big_rough()]);
+    let rough = op_of(&project, "o1");
+    let mut asked = 0_usize;
+    let base = surface_unreached(&project, &rough, &mut || {
+        asked += 1;
+        false
+    })
+    .unwrap()
+    .expect("not stopped");
+    assert!(asked >= 2, "asked {asked} times");
+    for stop_at in 1..=asked {
+        let mut n = 0_usize;
+        let stopped = surface_unreached(&project, &rough, &mut || {
+            n += 1;
+            n >= stop_at
+        })
+        .unwrap();
+        assert_eq!(stopped, None, "told to stop at {stop_at}");
+    }
+    let rest = rest_rough("o2", "o1", "t5");
+    let stopped = rest_reach_share(&project, &rest, &small(), &base, &mut || true).unwrap();
+    assert_eq!(stopped, None);
 }

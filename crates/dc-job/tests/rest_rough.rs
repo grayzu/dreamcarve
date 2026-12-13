@@ -565,12 +565,27 @@ fn the_program_and_the_notes_name_the_rough_to_cut_first() {
     );
 }
 
-/// Capability 227: `rest_rough_slots` is a hint, not a warning.
+/// Capability 247: the slot hint is retired. Nothing the map's build
+/// says has its code, and the tiers no longer name it (an unknown code
+/// is a warning). The slot it was raised for is `dc-cam`'s
+/// `a_slot_barely_wider_than_the_mill_is_cut_with_no_hint`.
 #[test]
-fn rest_rough_slots_is_a_hint() {
+fn no_build_says_rest_rough_slots() {
+    let (project, _) = shared();
+    let built = dc_job::build(project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built
+            .findings
+            .warnings
+            .iter()
+            .all(|w| w.code.as_deref() != Some("rest_rough_slots")),
+        "{:?}",
+        built.findings.warnings
+    );
     assert_eq!(
         dc_job::Tier::of_warning_code("rest_rough_slots"),
-        dc_job::Tier::Hint
+        dc_job::Tier::Warning,
+        "no longer a code the tiers name"
     );
 }
 
@@ -722,5 +737,151 @@ fn a_rest_rough_in_a_two_sided_project_keeps_the_part_held() {
     assert!(
         whole_freed.as_str() == "o9" && order(&whole, &whole_freed) < order(&whole, &plain_freed),
         "the rest rough over the whole stock frees the ball sooner: {whole_freed} before {plain_freed}"
+    );
+}
+
+// What a rough leaves unreached and what a smaller bit would reach of it
+// (`docs/specs/phase-7/rest-rough.md`, capabilities 244 and 245,
+// acceptance 271 and 272), on the map. The independent measure is the
+// simulation: each run's own toolpath cut as wide as its bit and twice
+// its Leave across, so the skin it leaves counts as reached, as the
+// read-out counts it.
+
+/// The map with its rough `o1` alone.
+fn rough_map() -> Project {
+    map_project(false, SurfaceOrder::ByArea, ClearanceStrategy::Offset)
+}
+
+/// Surface Rough `id` of `project`.
+fn rough_op(project: &Project, id: &str) -> SurfaceRoughOp {
+    project
+        .operations
+        .iter()
+        .find_map(|o| match o {
+            Operation::SurfaceRough(r) if r.id.as_str() == id => Some(r.clone()),
+            _ => None,
+        })
+        .unwrap()
+}
+
+/// Whether each cell on the page stands more than the leave and
+/// 0.05 mm over the surface after the first `runs` runs of `project`'s
+/// build, each cut as wide as its reach.
+fn standing(project: &Project, runs: usize) -> Vec<bool> {
+    let built = dc_job::build(project, ProgramSplit::ProjectDefault, DATE);
+    assert!(
+        built.findings.errors.is_empty(),
+        "{:?}",
+        built.findings.errors
+    );
+    let mut generated = built.generated.expect("no error, so generated");
+    for run in &mut generated {
+        run.tool.diameter_mm += 2.0 * LEAVE_MM;
+    }
+    cells(&cut(project, &generated, runs))
+        .into_iter()
+        .map(|(p, z)| z > surface_mm(p) + LEAVE_MM + 0.05)
+        .collect()
+}
+
+/// The length of every edge of `regions`, mm.
+fn perimeter_mm(regions: &[dc_geometry::Region]) -> f64 {
+    regions
+        .iter()
+        .flat_map(|r| std::iter::once(r.outer()).chain(r.holes()))
+        .map(|c| c.polyline().length_mm())
+        .sum()
+}
+
+/// An end mill `id` like the small one, `diameter_mm` across.
+fn end_mill(project: &Project, id: &str, diameter_mm: f64) -> Tool {
+    Tool {
+        id: ToolId::new(id),
+        name: format!("{diameter_mm} mm end mill"),
+        diameter_mm,
+        ..small_tool(project)
+    }
+}
+
+/// Acceptance 271 on the map: what the rough leaves unreached, worked
+/// out from the project, has the area the simulation finds standing
+/// after the rough within 5 % and half a cell along its every edge; the
+/// middle of a 0.4× and a 0.9× cove is unreached, of a 1.5× and a 2.5×
+/// one is not.
+#[test]
+fn what_a_rough_leaves_unreached_is_what_stands_after_it() {
+    let project = rough_map();
+    let rough = rough_op(&project, "o1");
+    let unreached = dc_job::reach::surface_unreached(&project, &rough, &mut || false)
+        .unwrap()
+        .expect("not stopped");
+    let left = standing(&project, 1);
+    let simulated_mm2 = left.iter().filter(|s| **s).count() as f64 * CELL_MM * CELL_MM;
+    let slack_mm2 = 0.05 * unreached.area_mm2 + 0.5 * CELL_MM * perimeter_mm(&unreached.regions);
+    assert!(
+        (simulated_mm2 - unreached.area_mm2).abs() <= slack_mm2,
+        "worked out {:.1} mm², simulated {simulated_mm2:.1} mm² (± {slack_mm2:.1})",
+        unreached.area_mm2
+    );
+    let on_stock = |p: Point| Point::new(p.x + MARGIN_MM, p.y + MARGIN_MM);
+    for cove in coves() {
+        let (x0, y0, x1, y1) = cove.rect();
+        let middle = on_stock(Point::new(
+            (x0 + x1) / 2.0,
+            if cove.upper { y1 - 2.0 } else { y0 + 2.0 },
+        ));
+        let inside = unreached.regions.iter().any(|r| r.contains_point(middle));
+        assert_eq!(
+            inside,
+            cove.width_mm < BIG_MM,
+            "{cove:?}: the middle is {}unreached",
+            if inside { "" } else { "not " }
+        );
+    }
+}
+
+/// Acceptance 272 on the map: for 3.175, 2, 1.5875 and 1 mm end mills,
+/// the share of what the rough left that a rest rough of it would
+/// reach, worked out before that rest rough is made, is the share of the
+/// cells standing after the rough that building it, as *Add rest rough*
+/// makes it, and cutting it after the rough lowers, within two points.
+#[test]
+fn the_share_a_bit_would_reach_is_what_its_rest_rough_reaches() {
+    let project = rough_map();
+    let rough = rough_op(&project, "o1");
+    let base = dc_job::reach::surface_unreached(&project, &rough, &mut || false)
+        .unwrap()
+        .expect("not stopped");
+    let before = standing(&project, 1);
+    let stood = before.iter().filter(|s| **s).count() as f64;
+    let mut shares = Vec::new();
+    for (id, diameter_mm) in [("t20", 3.175), ("t21", 2.0), ("t22", 1.5875), ("t23", 1.0)] {
+        let tool = end_mill(&project, id, diameter_mm);
+        let rest = dc_job::reach::rest_rough_of(&rough, &tool.id, OperationId::new("o2"));
+        let predicted =
+            dc_job::reach::rest_reach_share(&project, &rest, &tool, &base, &mut || false)
+                .unwrap()
+                .expect("not stopped");
+        let mut built = project.clone();
+        built.tools.push(tool);
+        built.operations.push(Operation::SurfaceRough(rest));
+        let after = standing(&built, 2);
+        let lowered = before
+            .iter()
+            .zip(&after)
+            .filter(|(b, a)| **b && !**a)
+            .count() as f64;
+        let measured = lowered / stood;
+        assert!(
+            (predicted - measured).abs() <= 0.02,
+            "{diameter_mm} mm: predicted {:.1} %, built {:.1} %",
+            predicted * 100.0,
+            measured * 100.0
+        );
+        shares.push(predicted);
+    }
+    assert!(
+        shares.windows(2).all(|w| w[0] <= w[1] + 1e-9),
+        "a smaller bit reaches no less: {shares:?}"
     );
 }
