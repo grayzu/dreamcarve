@@ -145,8 +145,9 @@ setup sheet and the window's *Program Details* repeat it.
 `dc_cam::surface::surface_rest_centres(project, op) -> Option<Vec<
 RestCenters { z_mm, centers }>>` (`None` for a rough with no `rest_of`).
 `dc-gcode`'s `Held::Rough` gains them, each level's centers grown by
-`S37_MARGIN_MM` (0.05 mm: the rounding, the chords and the booleans) as
-areas, and a move must stay `S37_WALL_MM` (0.01 mm) inside them, so a
+`S37_MARGIN_MM` (0.05 mm: the rounding, the chords and the booleans) and
+joined where they overlap (two centers either side of a pinch grow into
+each other) as areas, and a move must stay `S37_WALL_MM` (0.01 mm) inside them, so a
 move that crosses their edge is caught. The centers are grown with
 `dc_geometry::offset` in `dc-gcode`, not a generator's helper (the
 S17 guard). Over every motion block of the span, rapids included, with its
