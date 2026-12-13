@@ -803,7 +803,11 @@ fn generated_v_carves_pass_s17() {
 /// is never left loose"; S29): `dc_cam::surface::holding`, whether a
 /// part cut from two sides stays joined to the stock, worked out from
 /// the project's operations, tabs and edge lines. It makes no toolpath
-/// and reads none, and no simulation (S22).
+/// and reads none, and no simulation (S22). And, in `emit.rs` and
+/// `material/tabs.rs` (S39; twins-and-through capability 280),
+/// `dc_cam::surface::model_tab_bodies`, a model's tabs as the stock they
+/// leave, made from the project by the code rule 17 holds the surface
+/// operations to: no toolpath is made or read.
 #[test]
 fn s17_uses_no_generator() {
     const DATA_TYPES: [&str; 10] = [
@@ -836,7 +840,7 @@ fn s17_uses_no_generator() {
         "carved::Limits",
         "carved::OnSurface",
     ];
-    const RULES: [&str; 8] = [
+    const RULES: [&str; 10] = [
         // The stock's project after the glue-up of an Inlay on the
         // model's surface and its plug's footprint, which the programs
         // after it are checked against (carved-inlay addendum, S34; D-4
@@ -852,6 +856,8 @@ fn s17_uses_no_generator() {
         "dc_cam::surface::Held::Loose",
         "dc_cam::surface::Part::Shape",
         "dc_cam::surface::holding",
+        "dc_cam::surface::ModelTabBody",
+        "dc_cam::surface::model_tab_bodies",
     ];
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     // Every source file, in submodules too (`material/cone.rs`,

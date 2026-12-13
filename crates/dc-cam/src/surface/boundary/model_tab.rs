@@ -507,7 +507,7 @@ impl ModelTabBody {
 /// order of [`Project::model_tabs`]: none with one side, for a tab on a
 /// drawn shape (each side's view holds that as a Profile's), or for a
 /// model no enabled operation of either side names, round which nothing
-/// cuts. Each is made in `face`'s view: its bar as [`footprints`] makes
+/// cuts. Each is made in `face`'s view: its bar as `footprints` makes
 /// it for every surface operation, run out to the stock's edge, its top
 /// from that view's edge line; across the cut round the model, which is
 /// where the cutter of each enabled operation of either side that names

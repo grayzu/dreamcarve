@@ -59,7 +59,7 @@ use dc_project::{
     VCarveOp, band_edge_of, cleared_start_plane, male_band,
 };
 use photo::Picture;
-pub(crate) use tabs::TabBodies;
+pub(crate) use tabs::{ModelTabBody, TabBodies};
 
 use crate::ExportError;
 use crate::parse::{Block, MachineMove, MotionKind};

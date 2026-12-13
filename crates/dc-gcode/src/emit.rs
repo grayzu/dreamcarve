@@ -95,11 +95,10 @@ use crate::arcfit::{self, EmitOptions, Fitted, SubArc};
 use crate::ascii;
 use crate::canned::{Cycle, CycleWords, Step, steps_at_hole};
 use crate::format::{decimal_places, format_fixed, format_number, read_back};
-use crate::material::{Material, TabBodies, TabSpine};
+use crate::material::{Material, ModelTabBody, TabBodies, TabSpine};
 use crate::parse::{ArcWords, Block, MachineMove, MachinePosition, MotionKind};
 use crate::safety::{self, DWELL_TOLERANCE_S, Extents, OpSpan, Tolerances};
 use crate::transform::MachineTransform;
-use dc_cam::surface::ModelTabBody;
 
 /// An emitted G-code program.
 #[derive(Debug, Clone, PartialEq)]

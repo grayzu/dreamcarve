@@ -67,7 +67,6 @@
 use std::collections::HashMap;
 
 use dc_cam::RunLabel;
-use dc_cam::surface::ModelTabBody;
 use dc_geometry::point_segment_distance_mm;
 use dc_geometry::{EPS_MM, Point, Polyline, Rect, Region, Segment, Vec2, nearest_point};
 use dc_project::{Operation, OperationId, PostProcessor, Project, Side};
@@ -81,6 +80,11 @@ use crate::emit::EmitOp;
 use crate::parse::Block;
 use crate::safety::{OpSpan, Tolerances, defect};
 use crate::transform::MachineTransform;
+
+/// A model's tab as every cut but a surface operation's must miss it,
+/// made from the project by `dc_cam` (capability 280): a description of
+/// the stock, no toolpath.
+pub(crate) type ModelTabBody = dc_cam::surface::ModelTabBody;
 
 /// The most a move is read at, between its ends, mm.
 const SAMPLE_STEP_MM: f64 = 0.05;
