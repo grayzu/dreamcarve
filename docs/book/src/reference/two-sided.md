@@ -214,8 +214,12 @@ is generated, checked, simulated and written to that side's programs
 as any operation is, and no program holds moves of both sides.
 
 **What each twin keeps as its own:** its side, its name, its on/off
-box, its place in the list, and a Profile's tabs and tab request.
-Everything else is shared: tool, targets, depth, step-down, step-over,
+box and its place in the list. Tabs are neither twin's: in a two-sided
+project a tab belongs to the drawn shape, and every Profile of either
+side that cuts its outline leaves it ([Tabs on a drawn
+shape](#tabs-on-a-drawn-shape)). A tab request on a Profile is not
+used there: it is the warning `tab_request_two_sided`, whose **Place
+them** places it as tabs on the shapes. Everything else is shared: tool, targets, depth, step-down, step-over,
 strategy, direction, leaves, boundary, *Past the edge line*, entry,
 leads, corners, last pass, start point, through-cut allowance and
 safe Z. Two settings are copied with a change, because the bottom is

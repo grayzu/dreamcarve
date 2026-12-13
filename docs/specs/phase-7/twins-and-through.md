@@ -568,15 +568,17 @@ their tabs, Height and all, byte for byte.
      as Thickness. `tabs list` lists them with the bridge each leaves;
      `tabs clear` removes them; `check` reports the Problems above.
 
-| # | Sub-decision (proposed) | Why |
+| # | Sub-decision | Why |
 | --- | --- | --- |
-| 1 | Stored as model tabs (`model_tabs`, `ModelTab` gains `shape`), not a third list | one Tab tool, one panel, one CLI command, one id space |
-| 2 | Default Thickness `min(3 mm, T/3)` | a Profile tab's default 3 mm, but a third left to each side in thin stock |
-| 3 | Through from one face: tab from the far face to `T/2 + t/2` | the only form a cutter from above can leave; holds, and a later bottom Profile trims it |
-| 4 | A tab on a hole's edge holds the slug | as *On holes* does on one side |
-| 5 | No request in a two-sided project; a file's is a warning with *Place them* | a request laid per side cannot put both sides' tabs at one place |
-| 6 | Legacy two-sided tabs converted on read, Height → Thickness, with a note | unreleased formats; keeps the user's number; checked like any tab |
-| 7 | Two → One converts back instead of refusing | nothing is lost, and the round trip is exact |
+| 1 | Stored as model tabs (`model_tabs`, `ModelTab` gains `shape`), not a third list (proposed) | one Tab tool, one panel, one CLI command, one id space |
+| 2 | Default Thickness `min(3 mm, T/3)` (decided 2026-12-14) | a Profile tab's default 3 mm, but a third left to each side in thin stock |
+| 3 | Through from one face: tab from the far face to `T/2 + t/2` (proposed) | the only form a cutter from above can leave; holds, and a later bottom Profile trims it |
+| 4 | A tab on a hole's edge holds the slug (decided 2026-12-14) | as *On holes* does on one side |
+| 5 | No request in a two-sided project; a file's is a warning, `tab_request_two_sided`, with *Place them* (decided 2026-12-14) | a request laid per side cannot put both sides' tabs at one place |
+| 6 | Legacy two-sided tabs converted on read, Height → Thickness, with a note (decided 2026-12-14) | unreleased formats; keeps the user's number; checked like any tab |
+| 7 | Two → One converts back instead of refusing (decided 2026-12-14) | nothing is lost, and the round trip is exact |
+
+The maintainer agreed sub-decisions 2, 4, 5, 6 and 7 on 2026-12-14.
 
 ## What is refused
 
