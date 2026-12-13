@@ -558,6 +558,26 @@ carved surface, and a two-sided job need.
     and of an operation after it. The first program after a stop names
     the stop in a comment line of its header, once, and the check reads
     that line back from the written file.
+28. **No cut goes into a tab.** Every cutting move of every operation
+    in a program, not only a Profile's plunges (rule 12), must keep the
+    bit out of each [tab](../user-guide/tabs.md) of its side, below the
+    tab's top. The tab is worked out from the project, not from the
+    toolpath: the stock the Profiles that cross it leave standing by
+    their own rule, the tab's width plus the bit's diameter along each
+    one's path (a smooth tab's slope too), from that Profile's floor up
+    to the tab's top. On a two-sided project a drawn shape's tab is
+    held from each side as that side sees it; a model's tab is held by
+    rule 17. The bit counts as a cylinder of its full width from its tip
+    up, and each move is read at least every 0.05 mm. A move may reach
+    into a tab by a tenth of the crossing bit's radius and rule 12's
+    allowance, no more. A move into a tab stops the export with an
+    error that names the line, the operation and the tab, for example
+    ``emitted line 57 takes operation `op2`'s tool into tab `tab3` at
+    1.0000 mm above stock bottom; the tab stands to 3.0000 mm and holds
+    the part; nothing is exported``. A Pocket or a neighbor's Profile
+    that would clear across a tab is refused the same way: only the
+    Profiles that cut the tab's outline rise over it
+    ([Which cuts rise over a tab](operations/tabs.md#which-cuts-rise-over-a-tab)).
 
 ## Old labels
 
@@ -592,6 +612,7 @@ numbers so:
 | S32 | 25 |
 | S37 | 26 |
 | S38 | 27 |
+| S39 | 28 |
 
 Rules 5 and 6 have no old label in the book. S22 (the simulation only
 reads the programs) is not a check on a program: see

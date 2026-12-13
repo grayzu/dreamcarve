@@ -400,7 +400,10 @@ rise. A tab no enabled Profile crosses warns `tab_not_crossed`
 ([Warnings](#warnings)).
 
 Only the tab's own outline counts. A Pocket, an Engrave, or a Profile
-that cuts only other shapes does not rise when it passes over the spot.
+that cuts only other shapes does not rise when it passes over the spot:
+if it would cut into the tab below its top, the export stops instead
+([rule 28](../safety-rules.md)). Move the tab, or keep that cut clear
+of it.
 Within a Profile that cuts the tab's outline, though, the cut round any
 of its other shapes rises where its bit would reach into the tab, so
 the tab is not cut away by the shape next to it: see
@@ -684,4 +687,7 @@ From [Safety rules](../safety-rules.md):
 - rule 11: a smooth tab's ramp down goes down no faster than the plunge
   rate;
 - rule 12: a Profile leaves its tabs standing: no straight plunge below
-  a tab's top on the stretch a pass rises over for it.
+  a tab's top on the stretch a pass rises over for it;
+- rule 28: no cutting move of any operation of the side goes into a
+  tab, worked out from the project as the stock the crossing Profiles
+  leave.

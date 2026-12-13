@@ -130,7 +130,10 @@ its own too: see [Tabs on a model](two-sided.md#tabs-on-a-model).
 ## Check it
 
 On the **Simulate** step, check that each tab stands in the cut before
-you export. The warnings you are most likely to see:
+you export. Export checks it too: a program that would cut into a tab,
+such as a Pocket that clears across one or a second Profile of the same
+outline that does not rise over it, is not written
+([safety rule 28](../reference/safety-rules.md)). The warnings you are most likely to see:
 
 - *Tabs on … touch or overlap*: they are joined into one longer tab. Use
   fewer or narrower tabs.
