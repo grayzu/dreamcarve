@@ -716,51 +716,65 @@ fn with_no_tab_every_export_path_refuses() {
     );
 }
 
-/// Sabotage: a bottom side that cut as if the tabs were not there is
-/// caught by the sampler the tests above read the programs with. The
-/// bottom's runs are made from the project with its tabs gone; the
-/// emitter, given the project as it is, writes them (it holds no move
-/// to a tab: the tabs are generation's to leave, and the never-loose
-/// check reads the project), and the sampler finds each tab cut through
-/// from below. The honest programs pass it.
+/// Acceptance 261 and 277 (S39, sabotage): a bottom side that ignores
+/// the tabs is caught. The bottom's runs are made from the project with
+/// its tabs gone, so they cut through every tab from below; the emitter,
+/// given the project as it is, refuses them with `CutIntoTab` naming the
+/// bottom twin and a tab, on all six post-processors, and writes nothing.
+/// The honest programs are written, and the sampler the tests above read
+/// them with finds every tab left.
 #[test]
 fn a_bottom_side_that_ignores_the_tabs_is_caught() {
-    let project = twins(Flip::LeftToRight);
-    let mut blind = project.clone();
-    blind.model_tabs.clear();
-    let runs = |bottom_from: &Project| -> Vec<dc_job::EmitOp> {
-        project
+    for post in POSTS {
+        let project = on(&twins(Flip::LeftToRight), post);
+        let mut blind = project.clone();
+        blind.model_tabs.clear();
+        let runs = |bottom_from: &Project| -> Vec<dc_job::EmitOp> {
+            project
+                .operations
+                .iter()
+                .flat_map(|o| {
+                    let from = if o.face() == Face::Bottom {
+                        bottom_from
+                    } else {
+                        &project
+                    };
+                    dc_job::generate_operation(from, o.id()).runs
+                })
+                .collect()
+        };
+        let written = |bottom_from: &Project| {
+            dc_gcode::emit_programs(
+                &project,
+                &runs(bottom_from),
+                ProgramSplit::ProjectDefault,
+                DATE,
+            )
+            .map(|(programs, _)| programs)
+        };
+        let honest = written(&project).expect("written");
+        let missed = misses(&project, &honest, about_the_middle(&project));
+        assert_eq!(missed, Vec::<String>::new(), "{post}");
+        let bottom = project
             .operations
             .iter()
-            .flat_map(|o| {
-                let from = if o.face() == Face::Bottom {
-                    bottom_from
-                } else {
-                    &project
-                };
-                dc_job::generate_operation(from, o.id()).runs
-            })
-            .collect()
-    };
-    let written = |bottom_from: &Project| -> Vec<Program> {
-        dc_gcode::emit_programs(
-            &project,
-            &runs(bottom_from),
-            ProgramSplit::ProjectDefault,
-            DATE,
-        )
-        .expect("written")
-        .0
-    };
-    let honest = misses(&project, &written(&project), about_the_middle(&project));
-    assert_eq!(honest, Vec::<String>::new());
-    let sabotaged = misses(&project, &written(&blind), about_the_middle(&project));
-    let below = sabotaged
-        .iter()
-        .filter(|m| m.contains("cut away") && m.contains("4.52 mm up"))
-        .count();
-    assert_eq!(below, 11 * 5, "every tab, from below: {sabotaged:#?}");
+            .find(|o| o.face() == Face::Bottom)
+            .expect("the bottom twin")
+            .id()
+            .clone();
+        let refused = written(&blind);
+        assert!(
+            matches!(
+                &refused,
+                Err(dc_gcode::ExportError::CutIntoTab { op, tab, .. })
+                    if *op == bottom && tab.as_str().starts_with("tab")
+            ),
+            "{post}: {:?}",
+            refused.map(|p| p.len())
+        );
+    }
 
+    let project = twins(Flip::LeftToRight);
     // Each view holds the tabs at their face as that side sees it, which
     // is what generation leaves.
     for face in [Face::Top, Face::Bottom] {
