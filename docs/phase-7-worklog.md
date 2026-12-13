@@ -2701,3 +2701,17 @@ up to a step-down above the line; no *Add evenly* for model tabs; a
 new model tab takes the default size, not the last typed; model tabs
 are not in the Design Tree; no CLI command adds an operation, sets the
 thickness or the work zero (the quick start edits the file there).
+
+- **2026-12-13, Stop after and the unreached-area read-out.** Stop after
+  (spec `stop-after.md`, capabilities 238–243, acceptance 264–270,
+  S38 = public rule 27, slices 67–68) and the read-out of what a rough
+  could not reach with each smaller bit's share in *Add rest rough*
+  (`rest-rough.md`, capabilities 244–247, acceptance 271–275, slice 69;
+  the `rest_rough_slots` hint is retired) are merged at `22ecfdfe`.
+  Gate on the merged tree: 5,480 passed, 0 failed, 59 ignored; fmt,
+  clippy, check-headers, mdbook and cargo doc clean. Open: a rest rough
+  on a dense map with Leave across 0 is refused by the export safety
+  pass; a mesh of separate blocks reads "Nothing left unreached" though
+  the slots between the blocks are out of reach; `CHANGELOG.md` still
+  names `rest_rough_slots` (release cleanup); neither feature is
+  checked by eye, and no book pictures were taken.
