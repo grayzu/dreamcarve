@@ -542,13 +542,13 @@ pub fn bodies(project: &Project, face: Face) -> Result<Vec<ModelTabBody>, CamErr
     let stock_top_z_mm = thickness_mm(project)?;
     // How far the edges of where a cutter can be are asked about: past
     // the widest tool's radius, the most a cut's tool is grown by.
-    let reach_mm = project
+    let widest_mm = project
         .tools
         .iter()
         .map(|t| t.diameter_mm / 2.0)
         .filter(|r_mm| r_mm.is_finite())
-        .fold(0.0, f64::max)
-        + MODEL_REACH_MM;
+        .fold(0.0, f64::max);
+    let reach_mm = widest_mm + MODEL_REACH_MM;
     // Where the cut round each tabbed model goes, and the first
     // operation that cuts round it, which names an error.
     let mut cut_round: Vec<(Vec<Across>, Option<OperationId>)> =
@@ -634,7 +634,10 @@ pub fn bodies(project: &Project, face: Face) -> Result<Vec<ModelTabBody>, CamErr
         let around = Around {
             op: &op,
             targets: &targets,
-            radius_mm: 0.0,
+            // The widest tool's radius: the models' outline is asked
+            // that near, so a cutter inside a model's curved outline is
+            // not taken to reach the bar behind its chord.
+            radius_mm: widest_mm,
             outline: &outline,
             area: stock,
             stock_top_z_mm,
