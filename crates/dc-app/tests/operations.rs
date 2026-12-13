@@ -1115,3 +1115,107 @@ fn add_rest_rough_is_one_step_after_the_rough() {
     h.app.undo();
     assert_eq!(h.app.project(), &relief, "one step");
 }
+
+/// Rest roughing meets two sides and model tabs (rest-rough spec,
+/// capabilities 225 and 230; twins-and-through, capabilities 233–237):
+/// *Add rest rough* on a rough that has a twin makes the rest on the
+/// rough's side, with no twin, and leaves the twin, the model's tabs,
+/// its Tabs group and the Design Tree's tab rows as they were; the
+/// tree's hover lists the rest with the rough. Copied across, the rest's
+/// twin rests on the rough's twin.
+#[test]
+fn add_rest_rough_in_a_two_sided_project_with_twins_and_tabs() {
+    let base = dc_project::test_support::two_sided_project();
+    let mut h = Harness::from_project(base);
+    h.run(Command::CopyToOtherSide {
+        id: OperationId::new("o2"),
+        linked: true,
+    })
+    .unwrap();
+    let before = h.app.project().clone();
+    let rough_twin = before
+        .operations
+        .iter()
+        .find_map(|o| match o {
+            Operation::SurfaceRough(r)
+                if r.twin.as_ref().map(OperationId::as_str) == Some("o2") =>
+            {
+                Some(r.id.clone())
+            }
+            _ => None,
+        })
+        .expect("o2's twin on the bottom");
+    let ball = InstanceId::new("i1");
+    let group_before = dc_app::model_tabs::group(&h.app, &ball).expect("a Tabs group");
+    let tree_before = dc_app::tree::Tree::build(&before);
+
+    h.run(Command::AddRestRough {
+        of: OperationId::new("o2"),
+        tool: ToolId::new("t2"),
+    })
+    .unwrap();
+    let project = h.app.project().clone();
+    let at = project
+        .operations
+        .iter()
+        .position(|o| o.id().as_str() == "o2")
+        .unwrap();
+    let Some(Operation::SurfaceRough(rest)) = project.operations.get(at + 1).cloned() else {
+        panic!("the rest rough is right after the rough");
+    };
+    assert_eq!(rest.face, dc_project::Face::Top);
+    assert_eq!(rest.twin, None);
+    assert_eq!(rest.rest_of, Some(OperationId::new("o2")));
+    let twin_of = |p: &Project, id: &OperationId| {
+        p.operations
+            .iter()
+            .find(|o| o.id() == id)
+            .cloned()
+            .expect("present")
+    };
+    assert_eq!(
+        twin_of(&project, &rough_twin),
+        twin_of(&before, &rough_twin),
+        "the rough's twin is not changed"
+    );
+    assert_eq!(project.model_tabs, before.model_tabs);
+    assert_eq!(
+        dc_app::model_tabs::group(&h.app, &ball).expect("a Tabs group"),
+        group_before
+    );
+    let tree = dc_app::tree::Tree::build(&project);
+    assert_eq!(tree.tabs, tree_before.tabs);
+    let hover: Vec<&str> = tree
+        .shape(&ball)
+        .expect("the ball's row")
+        .operations
+        .iter()
+        .map(|r| r.id.as_str())
+        .collect();
+    assert!(hover.contains(&rest.id.as_str()), "{hover:?}");
+    assert!(hover.contains(&"o2"), "{hover:?}");
+    assert!(
+        dc_project::validate(&project)
+            .iter()
+            .all(|p| p.severity() != dc_project::Severity::Error),
+        "{:?}",
+        dc_project::validate(&project)
+    );
+
+    h.run(Command::CopyToOtherSide {
+        id: rest.id.clone(),
+        linked: true,
+    })
+    .unwrap();
+    let copied = h.app.project();
+    let Some(Operation::SurfaceRough(rest_twin)) = copied
+        .operations
+        .iter()
+        .find(|o| matches!(o, Operation::SurfaceRough(r) if r.twin.as_ref() == Some(&rest.id)))
+        .cloned()
+    else {
+        panic!("the rest's twin");
+    };
+    assert_eq!(rest_twin.face, dc_project::Face::Bottom);
+    assert_eq!(rest_twin.rest_of, Some(rough_twin));
+}

@@ -627,3 +627,100 @@ fn a_chain_of_three_exports_and_reaches_the_narrowest_coves() {
         assert!(*z <= floor_mm + 0.05, "{cove:?}: {z}");
     }
 }
+
+/// The two-sided fixture's ball, roughed and finished from both faces
+/// and held by its four model tabs, with a 3.175 mm rest rough `o9` of
+/// the top's rough `o2` right after it, cut with `boundary`; with the
+/// model's tabs or without.
+fn two_sided_with_rest(boundary: dc_project::Boundary, tabs: bool) -> Project {
+    let mut project = dc_project::test_support::two_sided_project();
+    if !tabs {
+        // No tabs, and the ball stands on the stock's bottom: a cut
+        // beside it to its floor reaches the bottom.
+        project.model_tabs.clear();
+        project.instances[0].z_bottom_mm = Some(0.0);
+    }
+    let at = project
+        .operations
+        .iter()
+        .position(|o| o.id().as_str() == "o2")
+        .unwrap();
+    let Operation::SurfaceRough(rough) = project.operations[at].clone() else {
+        panic!("o2 is the top's rough");
+    };
+    project.operations.insert(
+        at + 1,
+        Operation::SurfaceRough(SurfaceRoughOp {
+            id: OperationId::new("o9"),
+            name: "Rough the top rest".into(),
+            tool: dc_project::ToolId::new("t2"),
+            rest_of: Some(rough.id.clone()),
+            order: SurfaceOrder::ByArea,
+            boundary,
+            ..rough
+        }),
+    );
+    project
+}
+
+/// Rest roughing in a project cut from two sides whose part is held by
+/// model tabs (rest-rough spec, capability 230; twins-and-through,
+/// capabilities 233–237, S29): the ball, its tabs and a rest rough of
+/// the top's rough build with no error on every post, and the
+/// never-loose check holds the ball. The check reads the rest rough's
+/// own cut: with the tabs gone and the ball on the stock's bottom, a
+/// rest rough over the whole stock frees it, earlier in cut order than
+/// the operations without it do (its rough stops at the model's edge).
+#[test]
+fn a_rest_rough_in_a_two_sided_project_keeps_the_part_held() {
+    let held = two_sided_with_rest(dc_project::Boundary::ToModelEdge, true);
+    for post in ["generic", "grbl", "grblhal", "linuxcnc", "mach3", "uccnc"] {
+        let mut on = held.clone();
+        on.post_processor = dc_project::PostProcessorRef::latest(post).expect("bundled");
+        let built = dc_job::build(&on, ProgramSplit::ProjectDefault, DATE);
+        assert!(
+            !built.findings.has_errors(),
+            "{post}: {:?}",
+            built.findings.errors
+        );
+        assert!(
+            built.programs.iter().any(|p| p
+                .text
+                .contains("o9 Rough the top rest assumes o2 Rough the top was cut first")),
+            "{post}: the rest's program names its rough"
+        );
+    }
+    let holding = dc_cam::surface::holding(&held).unwrap();
+    let ball = holding
+        .iter()
+        .find(|h| h.instance.as_str() == "i1")
+        .expect("the ball is asked");
+    assert_eq!(ball.freed_by, None, "{ball:?}");
+
+    let order = |project: &Project, id: &OperationId| {
+        let (top, bottom): (Vec<_>, Vec<_>) = project
+            .operations
+            .iter()
+            .partition(|o| o.face() == dc_project::Face::Top);
+        top.into_iter()
+            .chain(bottom)
+            .position(|o| o.id() == id)
+            .unwrap()
+    };
+    let freed = |project: &Project| {
+        dc_cam::surface::holding(project)
+            .unwrap()
+            .into_iter()
+            .find(|h| h.instance.as_str() == "i1")
+            .and_then(|h| h.freed_by)
+    };
+    let mut plain = two_sided_with_rest(dc_project::Boundary::ToModelEdge, false);
+    plain.operations.retain(|o| o.id().as_str() != "o9");
+    let whole = two_sided_with_rest(dc_project::Boundary::WholeStock, false);
+    let plain_freed = freed(&plain).expect("without tabs the ball is freed");
+    let whole_freed = freed(&whole).expect("without tabs the ball is freed");
+    assert!(
+        whole_freed.as_str() == "o9" && order(&whole, &whole_freed) < order(&whole, &plain_freed),
+        "the rest rough over the whole stock frees the ball sooner: {whole_freed} before {plain_freed}"
+    );
+}
