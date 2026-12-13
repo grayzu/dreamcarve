@@ -353,3 +353,57 @@ program that operation is cut in.
 [Toolpath preview](../../user-guide/toolpath-preview.md) says how to read what the
 Viewport draws, and [Checking and exporting](../../user-guide/exporting.md) what happens
 next.
+
+### Stop after
+
+Every kind has **Stop after** at the end of its **Order** group, and
+**Note** under it while it is ticked. They are each operation's own: a
+[twin](../two-sided.md) does not share them, and **Duplicate** does not
+copy them.
+
+| App label | File key | Default | Values | Notes |
+| --- | --- | --- | --- | --- |
+| **Stop after** | `stop_after` | absent | absent, or an object | The program ends after the operation. Absent from the file when off |
+| **Note** | `stop_after.note` | `""` | text, at most 64 characters on one line | Left out of the file when empty |
+
+```json
+"stop_after": { "note": "Pin the stock through the four holes" }
+```
+
+How the programs are divided:
+
+- The stop ends the program after the operation's last run on the
+  stock. The enabled operations after it on the same side start a new
+  program. This holds with **One program per tool** and with **One
+  program for all tools**: a stop always ends the file, and tool
+  changes inside each file are as before.
+- Nothing is moved across a stop: the programs follow the list.
+- The stock is not moved at a stop. The next program starts like any
+  program: it rises to safe Z and starts the spindle, and it assumes
+  nothing about where the bit was left. Its tools are numbered as any
+  program's are.
+- The first program after the stop has a comment line in its header,
+  `( Stopped after op3 Screw holes: Pin the stock through the four
+  holes )`, written in the characters a comment may hold. The export's
+  steps, Program Details and the setup sheet say *Stop after op3 `Screw
+  holes`: Pin the stock through the four holes. Leave the stock where it
+  is.* before it. When it starts with the bit the program before ended
+  with, its step is to keep that bit and work zero.
+- File names number on through the stop: `plaque-1-T1.nc`,
+  `plaque-2-T1.nc`; a two-sided project's are `-top-1-`, `-top-2-`.
+- A stop composes with the turn of a two-sided project and with an
+  Inlay's glue-up: each ends programs where it is. A stop on the Inlay
+  itself adds no program, and the first program after the glue-up
+  carries its note.
+- Simulate pauses once at each stop, as at the turn.
+- The operation-order hint `tool_change_avoidable` reads each stretch
+  between stops alone.
+
+| Code | Kind | Means |
+| --- | --- | --- |
+| `stop_note_invalid` | Error | The note is longer than 64 characters or has a line break |
+| `stop_after_disabled` | Hint | The operation is unticked, so its stop is ignored |
+| `stop_after_last` | Hint | Nothing enabled follows it on its side, so it ends no program |
+
+[Rule 27](../safety-rules.md) holds every program to the stops.
+

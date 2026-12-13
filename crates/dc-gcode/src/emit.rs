@@ -139,6 +139,26 @@ pub struct Program {
     /// so, and it is checked against the stock solid to its top over
     /// the plug's footprint.
     pub glued: bool,
+    /// The stop this program is the first after (stop-after spec,
+    /// capability 241; S38): its header names it, and a shell says it
+    /// before the program. `None` for every other program.
+    pub stop: Option<StopNote>,
+}
+
+/// The stop a program comes straight after (stop-after spec,
+/// capabilities 238 and 241): the operation marked Stop after that ended
+/// the program before it, and its note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StopNote {
+    /// The operation the stop is after.
+    pub op: OperationId,
+    /// Its name.
+    pub name: String,
+    /// The note, as the project has it; may be empty.
+    pub note: String,
+    /// Whether the program starts with the tool the program before it
+    /// ended with, so the bit and work zero stay as they are.
+    pub tool_kept: bool,
 }
 
 /// The tool a program starts with.
@@ -371,6 +391,11 @@ pub struct Setup {
     pub board: Board,
     /// Whether it is the stock after the glue-up on `face` (S34).
     pub glued: bool,
+    /// How many stops after operations (stop-after spec, capability
+    /// 239; S38) come before its entries on `face`: the stock lies the
+    /// same, but its programs are not those of another part. 0 on a
+    /// male board, and with no stop.
+    pub part: u32,
 }
 
 impl Setup {
@@ -383,21 +408,25 @@ impl Setup {
             face: Face::Top,
             board: Board::Female,
             glued: false,
+            part: 0,
         },
         Self {
             face: Face::Bottom,
             board: Board::Female,
             glued: false,
+            part: 0,
         },
         Self {
             face: Face::Top,
             board: Board::Male,
             glued: false,
+            part: 0,
         },
         Self {
             face: Face::Bottom,
             board: Board::Male,
             glued: false,
+            part: 0,
         },
     ];
 
@@ -518,9 +547,15 @@ pub enum ProgramSplit {
 /// for the bottom. Each of those programs names its side in its header
 /// ([`Program::face`]).
 ///
+/// A stop after an operation (stop-after spec, capabilities 238–241;
+/// S38) ends a program as a setup does, in both modes: the entries of a
+/// side after it are a part of their own ([`stop_parts`],
+/// [`Setup::part`]), and the first program of the part names the stop in
+/// its header ([`Program::stop`]).
+///
 /// A tool run in which nothing is cut is left out before the runs are
-/// divided ([`written_runs`], within a setup): it has no program and no
-/// tool change. A setup in which nothing is cut has no program.
+/// divided ([`written_runs`], within a setup and part): it has no program
+/// and no tool change. A setup in which nothing is cut has no program.
 ///
 /// Warnings are those of every program, disabled operations once.
 ///
@@ -564,10 +599,16 @@ pub fn emit_programs(
     held(project)?;
     let (_, mut warnings) = enabled_ops(ops)?;
     check_glue_up(ops)?;
-    let mut programs = Vec::new();
+    let mut programs: Vec<Program> = Vec::new();
+    let parts = stop_parts(ops);
+    // The parts after a stop whose first program is written: (side, part).
+    let mut stopped: Vec<(Face, u32)> = Vec::new();
+    // The tool the program before ended with.
+    let mut last_tool: Option<ToolId> = None;
     // Each setup has its own run of programs: the stock's from the top
     // (every operation's runs but an Inlay male's), the stock's turned
-    // over, then the male board's, each in the order given. A tool run
+    // over, then the male board's, each in the order given; and a stop
+    // after an operation ends a program as a setup does (S38). A tool run
     // that cuts nothing has no program and no tool change.
     for (setup, in_setup) in written_by_setup(ops) {
         let (setup_project, solid) = setup_project(project, setup, &in_setup)?;
@@ -579,8 +620,21 @@ pub fn emit_programs(
             }
         };
         for run in runs {
-            let (program, run_warnings) =
-                emit_enabled(&setup_project, &post, run, date, face, solid.as_ref())?;
+            // The first program of a part after a stop names the stop.
+            let stop = (setup.board == Board::Female
+                && setup.part > 0
+                && !stopped.contains(&(setup.face, setup.part)))
+            .then(|| stop_before(ops, &parts, setup.face, setup.part))
+            .flatten();
+            if stop.is_some() {
+                stopped.push((setup.face, setup.part));
+            }
+            let (mut program, run_warnings) =
+                emit_enabled(&setup_project, &post, run, date, face, solid.as_ref(), stop)?;
+            if let Some(note) = program.stop.as_mut() {
+                note.tool_kept = last_tool.as_ref() == run.first().map(|e| &e.tool.id);
+            }
+            last_tool = run.last().map(|e| e.tool.id.clone());
             // Every program of the export has the same units: say so once.
             for warning in run_warnings {
                 let about_units = matches!(warning, ExportWarning::UnitsSetByController { .. });
@@ -844,6 +898,7 @@ pub(crate) fn emit_with(
         face: first.face,
         board: first.board,
         glued: first_glued,
+        part: 0,
     };
     let enabled = written_runs(&enabled);
     if enabled.is_empty() {
@@ -851,8 +906,15 @@ pub(crate) fn emit_with(
     }
     let (setup_project, solid) = setup_project(project, setup, &enabled)?;
     let face = setup.program_face(project.stock.sides.is_two());
-    let (program, emitted) =
-        emit_enabled(&setup_project, post, &enabled, date, face, solid.as_ref())?;
+    let (program, emitted) = emit_enabled(
+        &setup_project,
+        post,
+        &enabled,
+        date,
+        face,
+        solid.as_ref(),
+        None,
+    )?;
     warnings.extend(emitted);
     Ok((program, warnings))
 }
@@ -876,7 +938,13 @@ pub fn written_by_setup(ops: &[EmitOp]) -> Vec<(Setup, Vec<&EmitOp>)> {
         ops.iter()
             .any(|e| e.op.enabled() && e.face == face && e.board == Board::Female && is_glue_up(e))
     };
-    let setup = |face, board, glued| Setup { face, board, glued };
+    let parts = stop_parts(ops);
+    let setup = |face, board, glued| Setup {
+        face,
+        board,
+        glued,
+        part: 0,
+    };
     let mut order = Vec::new();
     for face in [Face::Top, Face::Bottom] {
         order.push(setup(face, Board::Female, false));
@@ -890,24 +958,94 @@ pub fn written_by_setup(ops: &[EmitOp]) -> Vec<(Setup, Vec<&EmitOp>)> {
             order.push(setup(face, Board::Male, false));
         }
     }
-    order
-        .into_iter()
-        .filter_map(|setup| {
-            let in_setup: Vec<&EmitOp> = ops
-                .iter()
-                .zip(&glued)
-                .filter(|&(e, &g)| {
-                    e.op.enabled()
-                        && e.face == setup.face
-                        && e.board == setup.board
-                        && g == setup.glued
-                })
-                .map(|(e, _)| e)
-                .collect();
-            let written = written_runs(&in_setup);
-            (!written.is_empty()).then_some((setup, written))
+    let mut written = Vec::new();
+    for setup in order {
+        let in_setup: Vec<(&EmitOp, u32)> = ops
+            .iter()
+            .zip(&glued)
+            .zip(&parts)
+            .filter(|&((e, &g), _)| {
+                e.op.enabled() && e.face == setup.face && e.board == setup.board && g == setup.glued
+            })
+            .map(|((e, _), &(part, _))| (e, part))
+            .collect();
+        // A stop divides the setup's entries before a tool run that cuts
+        // nothing is dropped, so two runs of one tool either side of a
+        // stop are never joined (stop-after spec, capability 239).
+        for part in in_setup.chunk_by(|a, b| a.1 == b.1) {
+            let Some(&(_, number)) = part.first() else {
+                continue;
+            };
+            let entries: Vec<&EmitOp> = part.iter().map(|&(e, _)| e).collect();
+            let runs = written_runs(&entries);
+            if !runs.is_empty() {
+                written.push((
+                    Setup {
+                        part: number,
+                        ..setup
+                    },
+                    runs,
+                ));
+            }
+        }
+    }
+    written
+}
+
+/// The operation of the stop that begins part `part` of side `face`
+/// ([`stop_parts`], whose result for `ops` is `parts`); `None` for part 0.
+#[must_use]
+pub fn stop_before<'a>(
+    ops: &'a [EmitOp],
+    parts: &[(u32, Option<&'a Operation>)],
+    face: Face,
+    part: u32,
+) -> Option<&'a Operation> {
+    ops.iter()
+        .zip(parts)
+        .find(|(e, (p, _))| {
+            e.op.enabled() && e.face == face && e.board == Board::Female && *p == part
         })
-        .collect()
+        .and_then(|(_, &(_, op))| op)
+}
+
+/// For each entry of `ops`, how many stops after operations come before
+/// it on its side's stock (stop-after spec, capabilities 238 and 239;
+/// S38), with the operation of the last of them: an enabled stock entry
+/// starts a new part when the entry before it on its side is of another
+/// operation, one marked Stop after. An Inlay's flush-up runs are cut
+/// after its glue-up: a stop on the Inlay comes before them, and they
+/// stop nothing. Read from the entries' order and
+/// their operations alone, whatever a caller says of them, so no program
+/// is written with moves from both sides of a stop. A male board's
+/// entries, and disabled ones, are of part 0.
+#[must_use]
+pub fn stop_parts(ops: &[EmitOp]) -> Vec<(u32, Option<&Operation>)> {
+    let mut parts = vec![(0, None); ops.len()];
+    for face in [Face::Top, Face::Bottom] {
+        let mut part = (0, None);
+        let mut before: Option<&EmitOp> = None;
+        for (k, entry) in ops.iter().enumerate() {
+            if !(entry.op.enabled() && entry.face == face && entry.board == Board::Female) {
+                continue;
+            }
+            // An Inlay's flush-up is cut after its glue-up, so a stop on
+            // the Inlay comes before it, and the flush-up stops nothing.
+            let flush = |e: &EmitOp| matches!(e.label, RunLabel::FlushUp(_));
+            if let Some(before) = before
+                && !flush(before)
+                && before.op.stop_after().is_some()
+                && (before.op.id() != entry.op.id() || flush(entry))
+            {
+                part = (part.0 + 1, Some(&before.op));
+            }
+            if let Some(slot) = parts.get_mut(k) {
+                *slot = part;
+            }
+            before = Some(entry);
+        }
+    }
+    parts
 }
 
 /// Whether `entry` is a run of the glue-up's own Inlay before it: a run
@@ -1001,6 +1139,33 @@ fn rest_line(post: &PostProcessor, project: &Project, op: &Operation) -> Option<
         .trim_end()
         .to_owned(),
     )
+}
+
+/// The comment line that says a program is the first after the stop
+/// after `op` (stop-after spec, capability 241; S38), as `post` writes a
+/// comment: `( Stopped after o1 Bore: Pin the stock through the four
+/// holes )`, or `( Stopped after o1 Bore )` with no note. The emitter
+/// writes it and the safety pass looks for it, both through this.
+pub(crate) fn stop_line(post: &PostProcessor, op: &Operation) -> String {
+    let note = op.stop_after().map_or("", |stop| stop.note.as_str());
+    let text = if note.trim().is_empty() {
+        format!("Stopped after {} {}", op.id(), comment_text(op.name()))
+    } else {
+        format!(
+            "Stopped after {} {}: {}",
+            op.id(),
+            comment_text(op.name()),
+            comment_text(note)
+        )
+    };
+    format!(
+        "{} {} {}",
+        post.program.comment_prefix,
+        sanitize_comment(&text, 3 * MAX_PLACEHOLDER_CHARS),
+        post.program.comment_suffix
+    )
+    .trim_end()
+    .to_owned()
 }
 
 /// The entries of `on_board`, the enabled entries of one setup in cut
@@ -1128,6 +1293,12 @@ pub(crate) fn side_lines(post: &PostProcessor, face: Face, flip: Flip) -> [Strin
 /// `face` the side its programs name, when they name one
 /// ([`Setup::program_face`]); `solid` the stock solid over the plug's
 /// footprint for a setup after a glue-up (S34).
+/// `stop`, for the first program after a stop, the operation it is after
+/// (stop-after spec, capability 241; S38).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the runs, how they are written, and the setup and stop they are written for"
+)]
 fn emit_enabled(
     project: &Project,
     post: &PostProcessor,
@@ -1135,6 +1306,7 @@ fn emit_enabled(
     date: &str,
     face: Option<Face>,
     solid: Option<&Solid>,
+    stop: Option<&Operation>,
 ) -> Result<(Program, Vec<ExportWarning>), ExportError> {
     let control = post.feed_speed.spindle_control;
     let manual = control == SpindleControl::Manual;
@@ -1302,12 +1474,14 @@ fn emit_enabled(
     // (after the header, if it has none). The lines are the emitter's,
     // not the definition's, and a one-sided program has none.
     // S34: a program after a glue-up says so on the line after.
+    // S38: the first program after a stop names it on the line after.
     let side: Vec<String> = face
         .zip(project.stock.sides.flip())
         .map(|(face, flip)| side_lines(post, face, flip))
         .into_iter()
         .flatten()
         .chain(solid.map(|_| glue_up_line(post)))
+        .chain(stop.map(|op| stop_line(post, op)))
         .chain(
             planned
                 .iter()
@@ -1657,6 +1831,8 @@ fn emit_enabled(
             },
         )
         .collect();
+    // S38: no span runs on past a stop, and the stop is named once.
+    safety::check_stop(&text, post, &spans, stop)?;
     let (extents, blocks) = safety::check_parsed(
         &text,
         post,
@@ -1685,6 +1861,12 @@ fn emit_enabled(
             board: enabled.first().map_or(Board::Female, |e| e.board),
             face,
             glued: solid.is_some(),
+            stop: stop.map(|op| StopNote {
+                op: op.id().clone(),
+                name: op.name().to_owned(),
+                note: op.stop_after().map(|s| s.note.clone()).unwrap_or_default(),
+                tool_kept: false,
+            }),
         },
         warnings,
     ))

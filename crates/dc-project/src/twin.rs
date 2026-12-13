@@ -9,7 +9,8 @@
 //! declaration order, so a setting added later is shared without anyone
 //! listing it (acceptance 221):
 //!
-//! - **Own:** `id`, `name`, `enabled`, `face`, `twin`, and a Profile's
+//! - **Own:** `id`, `name`, `enabled`, `face`, `twin`, `stop_after` (its
+//!   stop, stop-after spec, capability 243), and a Profile's
 //!   `tabs` (its tab request). Placed tabs are the project's, per side.
 //! - **Copied with a change:** an open path's `side` `left` and `right`
 //!   swap, so the twin cuts the same physical side of the line (a moved
@@ -22,7 +23,7 @@ use crate::model::{Operation, Project};
 use serde_json::{Map, Value};
 
 /// The keys each twin keeps for itself.
-pub const OWN_KEYS: [&str; 5] = ["id", "name", "enabled", "face", "twin"];
+pub const OWN_KEYS: [&str; 6] = ["id", "name", "enabled", "face", "twin", "stop_after"];
 
 /// A Profile's own key besides [`OWN_KEYS`]: its tab request.
 const PROFILE_TABS: &str = "tabs";

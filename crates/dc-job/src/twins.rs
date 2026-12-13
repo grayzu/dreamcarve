@@ -169,7 +169,8 @@ pub fn copy_to_other_side(
         .clone()
         .with_id(new_id.clone())
         .with_face(face)
-        .with_twin(None);
+        .with_twin(None)
+        .with_stop_after(None);
     let mut copy = carried(project, op, &own)?;
     let mut original = op.clone();
     if linked {

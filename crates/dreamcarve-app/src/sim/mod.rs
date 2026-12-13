@@ -242,6 +242,10 @@ pub(crate) struct SimFrame {
     pub glue_up_s: Option<f64>,
     /// Whether the playback stands on the glue-up, where it stopped.
     pub at_glue_up: bool,
+    /// Which stop after an operation the playback stands on, where it
+    /// stopped (stop-after spec, capability 243): its place among the
+    /// job's stops.
+    pub at_pause: Option<usize>,
 }
 
 /// What an uncut stock is made of, to know when to make it again.
@@ -346,6 +350,7 @@ impl SimView {
                 at_turn: transport.at_turn(),
                 glue_up_s: transport.stop_s(),
                 at_glue_up: transport.at_stop(),
+                at_pause: transport.at_pause(),
             }
         })
     }

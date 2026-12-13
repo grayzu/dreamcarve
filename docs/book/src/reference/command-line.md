@@ -118,6 +118,13 @@ then each program's extents and pauses. With
 only), the list shows each tool change instead, such as
 `Fit T2 3 mm downcut. Set Z zero, then resume.`
 
+An operation marked [Stop after](operations/index.md#stop-after) ends its
+program, and the list says the stop before the program after it:
+*Stop after op3 `Screw holes`: Pin the stock. Leave the stock where it is.*
+There is no option for it: every program is written, each its own file,
+and `--side` and `--glue-up` choose among them as before. `check` lists
+the stop the same way.
+
 ## `dreamcarve check <dcv>`
 
 Runs everything `export` does except writing the file, and prints every

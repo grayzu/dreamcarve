@@ -111,6 +111,7 @@ fn circles(diameter_mm: f64, centres: &[(f64, f64)]) -> Project {
 fn bore_op(project: &Project) -> BoreOp {
     BoreOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Screw holes".into(),
         enabled: true,

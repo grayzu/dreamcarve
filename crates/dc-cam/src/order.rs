@@ -538,14 +538,37 @@ pub fn sides(project: &Project) -> Vec<Warning> {
     warnings
 }
 
-/// [`tool_change_hints`] on `board`.
+/// [`tool_change_hints`] on `board`. On the stock, each stretch between
+/// two stops (stop-after spec, capability 242) is read alone: putting a
+/// tool's operations together across a stop would move one past it.
 fn board_tool_change_hints(project: &Project, board: Board) -> Vec<Warning> {
+    let mut stretches: Vec<Vec<&Operation>> = vec![Vec::new()];
+    for op in project.operations.iter().filter(|op| op.enabled()) {
+        if let Some(stretch) = stretches.last_mut() {
+            stretch.push(op);
+        }
+        if board == Board::Female && op.stop_after().is_some() {
+            stretches.push(Vec::new());
+        }
+    }
+    let mut hints: Vec<Warning> = Vec::new();
+    for stretch in stretches {
+        for hint in stretch_tool_change_hints(project, &stretch, board) {
+            if !hints.contains(&hint) {
+                hints.push(hint);
+            }
+        }
+    }
+    hints
+}
+
+/// [`board_tool_change_hints`] of the enabled operations `ops`, in cut
+/// order.
+fn stretch_tool_change_hints(project: &Project, ops: &[&Operation], board: Board) -> Vec<Warning> {
     // Every tool run in cut order (#406): a carve's clearing passes cut
     // with their own end mills before its V-bit.
-    let uses: Vec<(&ToolId, &OperationId)> = project
-        .operations
+    let uses: Vec<(&ToolId, &OperationId)> = ops
         .iter()
-        .filter(|op| op.enabled())
         .flat_map(|op| {
             op.board_run_tools(board)
                 .into_iter()
@@ -1399,6 +1422,7 @@ mod tests {
     fn engrave(id: &str, target: &str, depth_mm: f64) -> EngraveOp {
         EngraveOp {
             twin: None,
+            stop_after: None,
             id: OperationId::new(id),
             name: id.to_uppercase(),
             enabled: true,
@@ -1522,6 +1546,57 @@ mod tests {
         assert_eq!(ops, &[OperationId::new("o1"), OperationId::new("o3")]);
         let text = hints[0].to_string();
         assert!(text.contains("`o1`") && text.contains("`o3`"), "{text}");
+    }
+
+    /// Stop after (stop-after spec, capability 242): T1 with a stop, then
+    /// T2, T1 is quiet, since putting the T1s together would move one
+    /// across the stop; T1, T2, T1 with a stop after the last T1, and
+    /// T1, T2 with a stop, then T1, T2, T1, still hint, within a stretch.
+    #[test]
+    fn a_stop_ends_the_stretch_the_hint_reads() {
+        let mut project = part_and_hole();
+        let mut t2 = tool_6_35_upcut();
+        t2.id = ToolId::new("t2");
+        project.tools.push(t2);
+        let stop = Some(dc_project::StopAfter::default());
+        let with_t2 = |mut p: ProfileOp| {
+            p.tool = ToolId::new("t2");
+            p
+        };
+        let hints = |project: &Project| -> Vec<Vec<OperationId>> {
+            check(project, &[])
+                .iter()
+                .filter_map(|w| match w {
+                    Warning::ToolChangeAvoidable { ops, .. } => Some(ops.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let stopped = Operation::Profile(profile("o1", "i1", Side::OnLine, 1.0))
+            .with_stop_after(stop.clone());
+        project.operations = vec![
+            stopped.clone(),
+            Operation::Profile(with_t2(profile("o2", "i2", Side::Inside, 3.0))),
+            Operation::Profile(profile("o3", "i1", Side::OnLine, 2.0)),
+        ];
+        assert_eq!(hints(&project), Vec::<Vec<OperationId>>::new());
+        // Without the stop, as before.
+        project.operations[0] = project.operations[0].clone().with_stop_after(None);
+        assert_eq!(
+            hints(&project),
+            [vec![OperationId::new("o1"), OperationId::new("o3")]]
+        );
+        // Within the stretch after a stop.
+        project.operations = vec![
+            stopped,
+            Operation::Profile(profile("o3", "i1", Side::OnLine, 2.0)),
+            Operation::Profile(with_t2(profile("o2", "i2", Side::Inside, 3.0))),
+            Operation::Profile(profile("o5", "i1", Side::OnLine, 2.5)),
+        ];
+        assert_eq!(
+            hints(&project),
+            [vec![OperationId::new("o3"), OperationId::new("o5")]]
+        );
     }
 
     /// T1, T1, T2: every tool's operations are adjacent, so no hint. A

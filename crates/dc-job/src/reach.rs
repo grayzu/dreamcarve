@@ -27,6 +27,7 @@ pub fn rest_rough_of(rough: &SurfaceRoughOp, tool: &ToolId, id: OperationId) -> 
         rest_of: Some(rough.id.clone()),
         order: SurfaceOrder::ByArea,
         twin: None,
+        stop_after: None,
         ..rough.clone()
     }
 }

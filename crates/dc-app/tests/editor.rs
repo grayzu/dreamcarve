@@ -596,6 +596,7 @@ fn profile_golden_render_order() {
             "tabs.avoid_corners",
             "machining_order",
             "safe_z_mm",
+            "stop_after",
         ]
     );
 }
@@ -631,6 +632,7 @@ fn pocket_and_engrave_golden_render_order() {
             "corner_relief",
             "machining_order",
             "safe_z_mm",
+            "stop_after",
         ]
     );
     let raster = fields::set(
@@ -678,6 +680,7 @@ fn pocket_and_engrave_golden_render_order() {
             "leave",
             "machining_order",
             "safe_z_mm",
+            "stop_after",
         ]
     );
 }
@@ -1891,6 +1894,7 @@ fn drill_cycle_fields_follow_the_cycle() {
         "dwell_s",
         "allow_tool_wider_than_hole",
         "safe_z_mm",
+        "stop_after",
     ];
     assert_eq!(keys(&simple), simple_keys, "a simple Drill");
     for (key, group) in [
@@ -1949,6 +1953,7 @@ fn drill_cycle_fields_follow_the_cycle() {
             "dwell_s",
             "allow_tool_wider_than_hole",
             "safe_z_mm",
+            "stop_after",
         ]
     );
     let peck_depth = row_of(&peck, "cycle.peck.peck_depth_mm");
@@ -2059,6 +2064,7 @@ fn drill_cycle_fields_follow_the_cycle() {
             "cycle.countersink.start_plane_cleared_externally",
             "dwell_s",
             "safe_z_mm",
+            "stop_after",
         ]
     );
     assert_eq!(row_of(&sink, "cycle.countersink").group, Group::Setup);
@@ -2122,6 +2128,7 @@ fn drill_cycle_fields_follow_the_cycle() {
             "through_cut_allowance_mm",
             "direction",
             "safe_z_mm",
+            "stop_after",
         ]
     );
     for (key, group) in [
@@ -2864,7 +2871,7 @@ fn inlay_both_boards() {
                     "cut_out.through_cut_allowance_mm",
                 ]
             ),
-            (Group::Order, vec!["machining_order"]),
+            (Group::Order, vec!["machining_order", "stop_after"]),
             (Group::Heights, vec!["safe_z_mm"]),
         ]
     );
@@ -3889,12 +3896,19 @@ fn photo_v_carve_fields() {
             "sample_mm",
             "safe_z_mm",
             "stepover_retract_mm",
+            "stop_after",
         ]
     );
     let shown: Vec<Group> = fields::groups(&op).into_iter().map(|(g, _)| g).collect();
     assert_eq!(
         shown,
-        [Group::Setup, Group::Depth, Group::Strategy, Group::Heights]
+        [
+            Group::Setup,
+            Group::Depth,
+            Group::Strategy,
+            Group::Order,
+            Group::Heights
+        ]
     );
 
     // What each row shows at init's defaults, with its unit.

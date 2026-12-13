@@ -798,3 +798,68 @@ fn s35_refuses_a_male_carved_on_another_face() {
         "{err:?}"
     );
 }
+
+/// Stop after with a glue-up (stop-after spec, capability 239,
+/// acceptance 267): a stop on the operation before the Inlay ends the
+/// stock's program there, before the glue-up, and the Inlay's first
+/// program names it; a stop on the Inlay itself adds no program, and the
+/// first program after the glue-up carries its note.
+#[test]
+fn stops_compose_with_the_glue_up() {
+    let (_, base) = fixture(true, true, true);
+    let plain = built(&fixture(true, true, true), "grbl");
+    let inlay_at = base
+        .operations
+        .iter()
+        .position(|o| matches!(o, Operation::Inlay(_)))
+        .unwrap();
+    let stop = Some(dc_project::StopAfter {
+        note: "Check the relief".into(),
+    });
+    // Before the Inlay.
+    let mut before = base.clone();
+    before.operations[inlay_at - 1] = before.operations[inlay_at - 1]
+        .clone()
+        .with_stop_after(stop.clone());
+    let stopped = built(
+        &("lens stop before inlay".to_owned(), before.clone()),
+        "grbl",
+    );
+    // Each tool of the lens is a program of its own already, so the stop
+    // ends one that ended anyway; the program after it says so.
+    assert_eq!(stopped.programs.len(), plain.programs.len());
+    let keys = |b: &dc_job::Built| -> Vec<(Board, Option<Face>, bool)> {
+        let mut keys: Vec<_> = b.programs.iter().map(dc_job::Program::setup_key).collect();
+        keys.dedup();
+        keys
+    };
+    assert_eq!(keys(&stopped), keys(&plain));
+    let with_stop: Vec<usize> = stopped
+        .programs
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.stop.is_some())
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(with_stop.len(), 1);
+    let after_stop = &stopped.programs[with_stop[0]];
+    assert_eq!(after_stop.setup_key(), (Board::Female, None, false));
+    assert_eq!(
+        after_stop.stop.as_ref().unwrap().op,
+        *before.operations[inlay_at - 1].id()
+    );
+    // On the Inlay.
+    let mut on_inlay = base.clone();
+    on_inlay.operations[inlay_at] = on_inlay.operations[inlay_at].clone().with_stop_after(stop);
+    let stopped = built(&("lens stop on inlay".to_owned(), on_inlay), "grbl");
+    assert_eq!(stopped.programs.len(), plain.programs.len());
+    let first_glued = stopped.programs.iter().find(|p| p.glued).unwrap();
+    assert_eq!(
+        first_glued.stop.as_ref().map(|s| s.note.as_str()),
+        Some("Check the relief")
+    );
+    assert_eq!(
+        stopped.programs.iter().filter(|p| p.stop.is_some()).count(),
+        1
+    );
+}

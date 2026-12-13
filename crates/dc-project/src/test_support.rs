@@ -176,6 +176,7 @@ pub fn sample_project() -> Project {
         tools: vec![tool_6_35_upcut()],
         operations: vec![Operation::Profile(ProfileOp {
             twin: None,
+            stop_after: None,
             id: OperationId::new("o1"),
             name: "Cut out".into(),
             enabled: true,
@@ -318,6 +319,7 @@ pub fn profile_mut(project: &mut Project) -> &mut ProfileOp {
 pub fn sample_pocket() -> PocketOp {
     PocketOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o2"),
         name: "Pocket".into(),
         enabled: true,
@@ -346,6 +348,7 @@ pub fn sample_pocket() -> PocketOp {
 pub fn sample_drill() -> DrillOp {
     DrillOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o3"),
         name: "Drill".into(),
         enabled: true,
@@ -367,6 +370,7 @@ pub fn sample_drill() -> DrillOp {
 pub fn sample_bore() -> BoreOp {
     BoreOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o5"),
         name: "Bore".into(),
         enabled: true,
@@ -387,6 +391,7 @@ pub fn sample_bore() -> BoreOp {
 pub fn sample_engrave() -> EngraveOp {
     EngraveOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o4"),
         name: "Engrave".into(),
         enabled: true,
@@ -411,6 +416,7 @@ pub fn sample_engrave() -> EngraveOp {
 pub fn sample_v_carve() -> VCarveOp {
     VCarveOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o6"),
         name: "V-Carve".into(),
         enabled: true,
@@ -552,6 +558,7 @@ pub fn gradient_bitmap(x_mm: f64, y_mm: f64, width_mm: f64) -> Bitmap {
 pub fn sample_photo_v_carve() -> PhotoVCarveOp {
     PhotoVCarveOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o8"),
         name: "Photo V-Carve".into(),
         enabled: true,
@@ -865,6 +872,7 @@ pub fn drawing_project() -> Project {
 pub fn sample_inlay() -> InlayOp {
     InlayOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o7"),
         name: "Inlay".into(),
         enabled: true,
@@ -1048,6 +1056,7 @@ pub fn line_art_project() -> Project {
 pub fn line_art_inlay(side: Board) -> InlayOp {
     InlayOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Line art".into(),
         enabled: true,
@@ -1284,6 +1293,7 @@ pub const RELIEF_PICTURE_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEEAA
 pub fn sample_surface_rough() -> SurfaceRoughOp {
     SurfaceRoughOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o2"),
         name: "Rough".into(),
         enabled: true,
@@ -1311,6 +1321,7 @@ pub fn sample_surface_rough() -> SurfaceRoughOp {
 pub fn sample_surface_finish() -> SurfaceFinishOp {
     SurfaceFinishOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o3"),
         name: "Finish".into(),
         enabled: true,

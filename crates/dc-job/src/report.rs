@@ -61,7 +61,8 @@ pub enum Part {
     Board,
     /// What the operator does between the sides of a two-sided project,
     /// before the bottom side's first program: turn the stock over, keep
-    /// X and Y zero, set Z zero again.
+    /// X and Y zero, set Z zero again; the glue-up's step; and the step at
+    /// a stop after an operation (stop-after spec, capability 241).
     Turn,
     /// What to do before program `k` starts: its tool and work zero.
     Step(usize),
@@ -283,6 +284,12 @@ fn report_runs(project: &Project, written: &Written<'_>, estimates: &Estimates) 
             lines.extend(Part::Turn, between_setups(project, program));
             lines.push(Part::Board, setup_heading(project, program));
         }
+        // The operator's step at a stop after an operation (stop-after
+        // spec, capability 241), before the program after it.
+        lines.extend(
+            Part::Turn,
+            crate::summary::stop_instruction(program).map(|line| format!("  {line}")),
+        );
         // The first program sets work zero; a later one keeps X and Y and
         // sets Z zero with its new bit, whose length differs (#43).
         let before = before_you_start(program, k, false);

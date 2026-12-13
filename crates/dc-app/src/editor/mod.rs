@@ -124,6 +124,10 @@ fn parse_plain(text: &str, suffix: &str) -> Result<f64, CommandError> {
 fn parse(project: &Project, row: &Row, key: &str, text: &str) -> Result<Value, CommandError> {
     let units = project.display_units;
     let trimmed = text.trim();
+    // A note is written as typed, trimmed; validation holds its length.
+    if matches!(row.kind, FieldKind::Note) {
+        return Ok(Value::from(trimmed));
+    }
     if matches!(row.kind, FieldKind::LengthList) {
         // Commas separate the values, as the park point's X, Y does; a
         // decimal comma is refused by each value's own parse.

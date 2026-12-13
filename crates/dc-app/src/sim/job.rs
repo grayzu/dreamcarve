@@ -35,7 +35,7 @@ use dc_job::sim::{
     CellSpec, Checkpoints, Comparison, Design, Facts, Grid, Heightfield, Outcome, Playback,
     Progress, SimRun, Solid, SolidFacts, Timeline, build, compare, facts,
 };
-use dc_job::simulate::{BoardPlan, PlannedRun, design, design_on, plan};
+use dc_job::simulate::{BoardPlan, PlanStop, PlannedRun, design, design_on, plan};
 use dc_job::{EmitOp, EstimateConfig};
 use dc_project::{Board, Face, Project, Turn};
 
@@ -166,7 +166,33 @@ impl Built {
             Some(bottom) => Transport::of_two(self.playback(), bottom.playback(), speed),
             None => Transport::new(self.playback(), speed),
         };
-        transport.with_stop(self.glue_up_s())
+        transport
+            .with_stop(self.glue_up_s())
+            .with_pauses(self.stops().into_iter().map(|(s, _)| s).collect())
+    }
+
+    /// The stops after operations marked Stop after (stop-after spec,
+    /// capability 243), in cut order, each with when it comes, seconds
+    /// into the job: the start of the first run after it, on the top
+    /// side's clock or after the turn on the bottom's.
+    #[must_use]
+    pub fn stops(&self) -> Vec<(f64, PlanStop)> {
+        let at = |plan: &BoardPlan, runs: &[SimRun], offset_s: f64| {
+            let timeline = dc_job::sim::Timeline::of(runs);
+            plan.stops
+                .iter()
+                .filter_map(|stop| {
+                    let (start_s, _) = timeline.run_span_s(stop.at)?;
+                    Some((offset_s + start_s, stop.clone()))
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut stops = at(&self.plan, &self.runs, 0.0);
+        if let Some(bottom) = &self.bottom {
+            let turn_s = dc_job::sim::Timeline::of(&self.runs).total_s();
+            stops.extend(at(&bottom.plan, &bottom.runs, turn_s));
+        }
+        stops
     }
 
     /// When the plug is glued in, seconds into the job: the start of the

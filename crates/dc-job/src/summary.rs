@@ -1346,6 +1346,35 @@ pub fn glue_up_instruction(project: &Project) -> Option<String> {
         })
 }
 
+/// What the operator does at the stop `program` comes straight after
+/// (stop-after spec, capability 241): ``Stop after o1 `Bore`: Pin the
+/// stock through the four holes. Leave the stock where it is.``; `None`
+/// for a program after no stop.
+#[must_use]
+pub fn stop_instruction(program: &Program) -> Option<String> {
+    let stop = program.stop.as_ref()?;
+    Some(stop_text(&stop.op, &stop.name, &stop.note))
+}
+
+/// What the operator does at the stop after operation `op`, named
+/// `name`, with `note` (stop-after spec, capabilities 241 and 243): the
+/// line the export report, *Program Details*, the setup sheet and
+/// Simulate's pause all say.
+#[must_use]
+pub fn stop_text(op: &OperationId, name: &str, note: &str) -> String {
+    let note = note.trim();
+    if note.is_empty() {
+        format!("Stop after {op} `{name}`. Leave the stock where it is.")
+    } else {
+        let end = if note.ends_with(['.', '!', '?']) {
+            ""
+        } else {
+            "."
+        };
+        format!("Stop after {op} `{name}`: {note}{end} Leave the stock where it is.")
+    }
+}
+
 /// What the operator does before the first program of `program`'s setup
 /// (S28, S34): the glue-up's step before the stock's programs after a
 /// glue-up ([`glue_up_instruction`]); the turn before the bottom side's
@@ -1401,6 +1430,9 @@ fn name_suffix(name: &str) -> String {
 /// first program keeps X and Y too (functional 157): work zero is set
 /// once for both sides, and only Z is set again once the stock is turned
 /// over.
+/// The first program after a stop that starts with the bit the program
+/// before ended with keeps it and work zero as they are (stop-after
+/// spec, capability 241).
 #[must_use]
 pub fn before_you_start(program: &Program, k_in_board: usize, single: bool) -> String {
     let tool = &program.first_tool;
@@ -1409,7 +1441,15 @@ pub fn before_you_start(program: &Program, k_in_board: usize, single: bool) -> S
         tool.number,
         name_suffix(&numbered_name(&tool.name, tool.numbered))
     );
-    if program.face == Some(Face::Bottom) {
+    if program.stop.as_ref().is_some_and(|stop| stop.tool_kept) {
+        // After a stop with the same bit (stop-after spec, capability
+        // 241): nothing moved, so nothing is set again.
+        format!(
+            "keep T{}{} fitted and keep work zero (X, Y and Z).",
+            tool.number,
+            name_suffix(&numbered_name(&tool.name, tool.numbered))
+        )
+    } else if program.face == Some(Face::Bottom) {
         format!("{fit} and set Z zero with it. Keep X and Y zero.")
     } else if single {
         format!("{fit} and set work zero with it.")

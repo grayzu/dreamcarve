@@ -158,6 +158,10 @@ pub struct Transport {
     /// Where playing stops once on its way past, seconds into the job:
     /// the glue-up.
     stop_s: Option<f64>,
+    /// The stops after operations marked Stop after, seconds into the
+    /// job, in order (stop-after spec, capability 243): playing stops
+    /// once at each on its way past, as at the glue-up.
+    pauses_s: Vec<f64>,
 }
 
 impl Transport {
@@ -171,6 +175,7 @@ impl Transport {
             speed,
             wanted_s: None,
             stop_s: None,
+            pauses_s: Vec::new(),
         }
     }
 
@@ -186,6 +191,7 @@ impl Transport {
             speed,
             wanted_s: None,
             stop_s: None,
+            pauses_s: Vec::new(),
         }
     }
 
@@ -195,6 +201,34 @@ impl Transport {
     pub const fn with_stop(mut self, stop_s: Option<f64>) -> Self {
         self.stop_s = stop_s;
         self
+    }
+
+    /// The transport with the stops after operations at `pauses_s`
+    /// seconds into the job, where playing stops once on its way past
+    /// each.
+    #[must_use]
+    pub fn with_pauses(mut self, pauses_s: Vec<f64>) -> Self {
+        self.pauses_s = pauses_s;
+        self
+    }
+
+    /// The stops after operations, seconds into the job.
+    #[must_use]
+    pub fn pauses_s(&self) -> &[f64] {
+        &self.pauses_s
+    }
+
+    /// Which stop after an operation the clock stands on, with no other
+    /// place asked for: its place in [`Transport::pauses_s`].
+    #[must_use]
+    pub fn at_pause(&self) -> Option<usize> {
+        if self.wanted_s.is_some() {
+            return None;
+        }
+        let now_s = self.time_s();
+        self.pauses_s
+            .iter()
+            .position(|&pause_s| (now_s - pause_s).abs() <= SAME_S)
     }
 
     /// The stop, seconds into the job.
@@ -537,10 +571,15 @@ impl Transport {
         } else if self.playing {
             let now_s = self.time_s();
             let mut target = now_s + dt_s * self.speed.factor();
-            // Playing stops once at the glue-up, on its way past.
+            // Playing stops once at the glue-up and at each stop after
+            // an operation, on its way past: the first it meets.
             let stop = self
                 .stop_s
-                .filter(|&stop_s| now_s < stop_s - SAME_S && target >= stop_s);
+                .iter()
+                .chain(&self.pauses_s)
+                .copied()
+                .filter(|&stop_s| now_s < stop_s - SAME_S && target >= stop_s)
+                .min_by(f64::total_cmp);
             if let Some(stop_s) = stop {
                 target = stop_s;
             }
@@ -685,6 +724,53 @@ mod tests {
         assert!(transport.frame(0.0));
         assert_approx_eq!(transport.time_s(), 0.0, 1e-12);
         assert!(transport.playing());
+    }
+
+    /// Stop-after spec, capability 243 (acceptance 269): playing stops
+    /// once at each stop after an operation, in order, and at the
+    /// glue-up between them, the clock on each and which one said; Play
+    /// goes on to the end.
+    #[test]
+    fn play_stops_once_at_each_stop_after_an_operation() {
+        let (transport, finished) = transport();
+        let mut transport = transport
+            .with_stop(Some(15.0))
+            .with_pauses(vec![10.0, 22.0]);
+        assert_eq!(transport.pauses_s(), [10.0, 22.0]);
+        transport.play();
+        transport.set_speed(Speed::X100);
+        let mut stops = Vec::new();
+        for k in 0..4 {
+            if k > 0 {
+                transport.play();
+            }
+            let mut frames = 0;
+            while transport.frame(0.1) {
+                frames += 1;
+                assert!(frames < 100);
+            }
+            stops.push((
+                transport.time_s(),
+                transport.at_pause(),
+                transport.at_stop(),
+            ));
+        }
+        let times: Vec<f64> = stops.iter().map(|s| s.0).collect();
+        assert_eq!(times.len(), 4);
+        assert_approx_eq!(times[0], 10.0, 1e-9);
+        assert_approx_eq!(times[1], 15.0, 1e-9);
+        assert_approx_eq!(times[2], 22.0, 1e-9);
+        assert_eq!(
+            stops.iter().map(|s| (s.1, s.2)).collect::<Vec<_>>(),
+            [
+                (Some(0), false),
+                (None, true),
+                (Some(1), false),
+                (None, false)
+            ]
+        );
+        assert!(transport.is_finished());
+        assert_eq!(transport.field(), &*finished);
     }
 
     /// Carved-inlay addendum, capability 212: playing stops once at the

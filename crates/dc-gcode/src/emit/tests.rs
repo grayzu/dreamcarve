@@ -4525,6 +4525,7 @@ fn plaque_drill_on_linuxcnc(dwell_s: f64) -> (Project, Vec<EmitOp>) {
         if let Operation::Bore(bore) = op {
             *op = Operation::Drill(dc_project::DrillOp {
                 twin: None,
+                stop_after: None,
                 id: bore.id.clone(),
                 name: bore.name.clone(),
                 enabled: true,

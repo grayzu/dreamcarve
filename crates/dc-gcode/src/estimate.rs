@@ -291,6 +291,7 @@ mod tests {
             board: dc_project::Board::Female,
             face: None,
             glued: false,
+            stop: None,
         }
     }
 

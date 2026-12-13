@@ -949,14 +949,16 @@ fn v32_to_v33(mut root: Map<String, Value>) -> Result<Map<String, Value>, String
 /// `start_plane_cleared_externally` and every Inlay's `"surface": null`
 /// after its `safe_z_mm`: each cuts as before. Fails on a file marked
 /// 33 that holds a twin, a depth from the stock, a contour heightmap or
-/// a rest rough ([`twins_and_through::check_v33`],
-/// [`contour_heightmap::check_v33`], [`rest_rough::check_v33`]),
+/// a rest rough or a stop after an operation
+/// ([`twins_and_through::check_v33`], [`contour_heightmap::check_v33`],
+/// [`rest_rough::check_v33`], [`stop_after::check_v33`]),
 /// or an operation that already has the field it gains: that is not a
 /// version 33 file.
 fn v33_to_v34(mut root: Map<String, Value>) -> Result<Map<String, Value>, String> {
     twins_and_through::check_v33(&root)?;
     contour_heightmap::check_v33(&root)?;
     rest_rough::check_v33(&root)?;
+    stop_after::check_v33(&root)?;
     for (kind, after, key, value) in [
         (
             "profile",
@@ -1244,6 +1246,7 @@ fn untag(value: Value, path: &str) -> Result<Value, String> {
 
 mod contour_heightmap;
 mod rest_rough;
+mod stop_after;
 mod twins_and_through;
 
 #[cfg(test)]

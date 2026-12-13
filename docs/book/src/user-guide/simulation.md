@@ -97,6 +97,10 @@ The transport at the bottom of the Viewport plays the job.
 The comma and full stop keys step one cutting move back and forward, and
 ten with Shift.
 
+Playing stops once where an operation is marked [Stop after](operations.md#stop-after-an-operation),
+and the list shows what to do there, with your note. Press **Play** to go
+on.
+
 Opening the step shows the finished stock, not the start.
 
 ## Operation by operation

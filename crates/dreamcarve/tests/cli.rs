@@ -53,6 +53,9 @@ mod sides;
 /// `simulate` (phase 6, capability 125).
 #[path = "cli/simulate.rs"]
 mod simulate;
+/// Stop after an operation: `export` and `check` (v0.7.1, slice 67).
+#[path = "cli/stops.rs"]
+mod stops;
 /// The tapered ball nose: the library, `tools add`, `check` (#677).
 #[path = "cli/tapered.rs"]
 mod tapered;
@@ -9574,6 +9577,7 @@ fn engrave_exports_and_passes_safety() {
     };
     project.operations = vec![Operation::Engrave(EngraveOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("op1"),
         name: "Engrave".into(),
         enabled: true,
@@ -11729,6 +11733,7 @@ fn estimate_project(dir: &Path) -> PathBuf {
     let mut project = load_file(&dcv).project;
     project.operations = vec![Operation::Engrave(EngraveOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("op1"),
         name: "Engrave".into(),
         enabled: true,

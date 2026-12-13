@@ -135,6 +135,7 @@ fn slotted(dir: &std::path::Path) -> PathBuf {
             face: Face::Top,
             past_edge_mm: 0.0,
             rest_of: None,
+            stop_after: None,
         }));
     let path = dir.join("slotted.dcv");
     std::fs::write(&path, dc_project::save(&project).unwrap()).unwrap();

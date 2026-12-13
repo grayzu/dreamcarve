@@ -129,6 +129,7 @@ fn island_project() -> Project {
 fn pocket_op(project: &Project, direction: CutDirection) -> PocketOp {
     PocketOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Pocket".into(),
         enabled: true,

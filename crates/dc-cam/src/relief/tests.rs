@@ -295,6 +295,7 @@ fn one_tool(profiles: Vec<Polyline>) -> Project {
 fn pocket_op(relief: CornerRelief) -> PocketOp {
     PocketOp {
         twin: None,
+        stop_after: None,
         id: op_id(),
         name: "Pocket".into(),
         enabled: true,
@@ -322,6 +323,7 @@ fn pocket_op(relief: CornerRelief) -> PocketOp {
 fn profile_op(side: Side, relief: CornerRelief) -> ProfileOp {
     ProfileOp {
         twin: None,
+        stop_after: None,
         id: op_id(),
         name: "Profile".into(),
         enabled: true,

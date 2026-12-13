@@ -332,6 +332,9 @@ pub enum FieldKind {
     ShapeList,
     /// A yes or no.
     Checkbox,
+    /// A line of text, at most a few words (a stop's note; stop-after
+    /// spec, capability 243): written as typed, trimmed; empty is none.
+    Note,
     /// A feature that is `null` when off and the template's object when
     /// on; its settings are the rows under its key.
     Toggle(Template),
@@ -723,6 +726,32 @@ const MACHINING_ORDER: Row = row(
     StrKey::EditorFieldMachiningOrder,
     StrKey::EditorFieldMachiningOrderHelp,
 );
+
+/// Stop after (stop-after spec, capability 243): the program ends after
+/// the operation. A switch, every kind's, at the end of its Order.
+const STOP_AFTER: Row = row(
+    Group::Order,
+    STOP_AFTER_KEY,
+    FieldKind::Toggle(stop_template),
+    StrKey::EditorFieldStopAfter,
+    StrKey::EditorFieldStopAfterHelp,
+);
+/// The stop's note, under its switch while it is on.
+const STOP_NOTE: Row = row(
+    Group::Order,
+    "stop_after.note",
+    FieldKind::Note,
+    StrKey::EditorFieldStopNote,
+    StrKey::EditorFieldStopNoteHelp,
+);
+
+/// The key of every kind's Stop after row.
+pub const STOP_AFTER_KEY: &str = "stop_after";
+
+/// What turning Stop after on writes: a stop with no note.
+fn stop_template(_: &Project) -> Value {
+    json!({ "note": "" })
+}
 
 // ── Choices. ───────────────────────────────────────────────────────────
 
@@ -1208,6 +1237,8 @@ const PROFILE: &[Row] = &[
     ),
     MACHINING_ORDER,
     SAFE_Z,
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 /// Capability 68's Pocket line, every field (slice 11, #540).
@@ -1274,6 +1305,8 @@ const POCKET: &[Row] = &[
     CORNER_RELIEF,
     MACHINING_ORDER,
     SAFE_Z,
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 /// Capability 68's Engrave line, every field (slice 11, #540).
@@ -1409,6 +1442,8 @@ const ENGRAVE: &[Row] = &[
     ),
     MACHINING_ORDER,
     SAFE_Z,
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 /// Whether a Drill's record is not a countersink, whose depth follows
@@ -1523,6 +1558,8 @@ const DRILL: &[Row] = &[
         tool_width_read,
     ),
     SAFE_Z,
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 /// Capability 68's Bore line, every field (slice 12, #541; mock-up 07).
@@ -1548,6 +1585,8 @@ const BORE: &[Row] = &[
     THROUGH_CUT_ALLOWANCE,
     DIRECTION,
     SAFE_Z,
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 /// Capability 68's V-Carve line, every field (slice 13, #542; mock-up
@@ -1632,6 +1671,8 @@ const V_CARVE: &[Row] = &[
     ),
     MACHINING_ORDER,
     SAFE_Z,
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 /// One clearing pass's rows (capability 70; slice 13, #542), their key
@@ -1974,6 +2015,8 @@ const INLAY: &[Row] = &[
     ),
     MACHINING_ORDER,
     SAFE_Z,
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 /// Capability 68's Photo V-Carve line, every field (slice 15, #544;
@@ -2062,6 +2105,8 @@ const PHOTO_V_CARVE: &[Row] = &[
         StrKey::EditorFieldStepoverRetractHelp,
     )
     .summarised(StrKey::EditorSummaryRetract),
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 // ── The surface operations (phase 7, slice 12). ────────────────────────
@@ -2233,6 +2278,8 @@ const SURFACE_ROUGH: &[Row] = &[
         StrKey::EditorFieldSurfaceOrderHelp,
     ),
     SAFE_Z,
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 /// Capability 144's table (phase 7, slice 12). The rows of what is not
@@ -2352,6 +2399,8 @@ const SURFACE_FINISH: &[Row] = &[
     BOUNDARY_WITHIN,
     BOUNDARY_KEEP_OUT,
     SAFE_Z,
+    STOP_AFTER,
+    STOP_NOTE,
 ];
 
 /// Every row of `kind`, in render order (capability 68).

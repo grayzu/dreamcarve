@@ -2135,3 +2135,40 @@ fn a_rest_roughs_rest_of_round_trips_and_is_absent_when_unset() {
     p.operations.pop();
     assert_eq!(save(&p).unwrap(), plain);
 }
+
+/// Stop after (stop-after spec, capability 238, acceptance 270): an
+/// operation's `stop_after` is saved after its `twin`, the note left out
+/// when empty, and read back; unset, the key is absent and the saved
+/// text is as before. A file marked 33 that holds it is refused by name.
+#[test]
+fn a_stop_after_round_trips_and_is_absent_when_unset() {
+    let mut p = sample_project();
+    let plain = save(&p).unwrap();
+    assert!(!plain.contains("stop_after"), "{plain}");
+    p.operations[0] = p.operations[0]
+        .clone()
+        .with_stop_after(Some(crate::StopAfter {
+            note: "Pin the stock through the four holes".into(),
+        }));
+    let text = save(&p).unwrap();
+    assert!(
+        text.contains(
+            "\"stop_after\": {\n        \"note\": \"Pin the stock through the four holes\"\n      }"
+        ),
+        "{text}"
+    );
+    assert_eq!(load(text.as_bytes()).unwrap().project, p);
+    p.operations[0] = p.operations[0]
+        .clone()
+        .with_stop_after(Some(crate::StopAfter::default()));
+    let empty = save(&p).unwrap();
+    assert!(empty.contains("\"stop_after\": {}"), "{empty}");
+    assert_eq!(load(empty.as_bytes()).unwrap().project, p);
+    p.operations[0] = p.operations[0].clone().with_stop_after(None);
+    assert_eq!(save(&p).unwrap(), plain);
+    // Marked 33, it is refused by name.
+    let v33 = text.replacen("\"version\": 34", "\"version\": 33", 1);
+    assert_ne!(v33, text);
+    let err = load(v33.as_bytes()).unwrap_err().to_string();
+    assert!(err.contains("operations[0].stop_after"), "{err}");
+}

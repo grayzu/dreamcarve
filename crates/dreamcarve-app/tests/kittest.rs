@@ -4087,6 +4087,7 @@ fn five_hundred_shapes() -> dc_project::Project {
     project.operations = vec![
         Operation::Pocket(PocketOp {
             twin: None,
+            stop_after: None,
             id: OperationId::new("o1"),
             name: "Pocket".into(),
             enabled: true,
@@ -4110,6 +4111,7 @@ fn five_hundred_shapes() -> dc_project::Project {
         }),
         Operation::VCarve(VCarveOp {
             twin: None,
+            stop_after: None,
             id: OperationId::new("o2"),
             name: "V-Carve".into(),
             enabled: true,

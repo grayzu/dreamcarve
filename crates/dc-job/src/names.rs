@@ -22,6 +22,9 @@
 //! surface (carved-inlay addendum, capability 211; S34) are a setup of
 //! their own, `<stem>-glued-<k>-T<n>.<ext>` (`-top-glued-` in a
 //! two-sided project), `<k>` from 1.
+//!
+//! A stop after an operation (stop-after spec, capability 241) adds a
+//! program and nothing else to the names: `<k>` counts on through it.
 
 use dc_gcode::Program;
 use dc_project::Project;

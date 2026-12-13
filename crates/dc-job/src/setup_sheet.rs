@@ -560,6 +560,11 @@ fn programs(page: &mut Page<'_>, sheet: &Sheet<'_>) {
             let heading = escape(&setup_heading(project, program));
             page.push(&format!("<h2>{heading}</h2>\n"));
         }
+        // The operator's step at a stop after an operation (stop-after
+        // spec, capability 241), before the program after it.
+        if let Some(stop) = crate::summary::stop_instruction(program) {
+            page.push(&format!("<p>{}</p>\n", escape(&stop)));
+        }
         k_in_board += 1;
         let heading = page.label(
             Label::Program,

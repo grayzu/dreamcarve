@@ -268,6 +268,7 @@ fn source_rough(
     Ok((
         SurfaceRoughOp {
             twin: None,
+            stop_after: None,
             id: op.id.clone(),
             name: op.name.clone(),
             enabled: true,

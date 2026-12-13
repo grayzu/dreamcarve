@@ -86,6 +86,27 @@ Hold the pointer on a row's label for a sentence on what it does. Each
 kind's settings reference lists its rows beside the project file's
 names for them.
 
+## Stop after an operation
+
+Tick **Stop after** at the end of an operation's **Order** group to end
+the program there. What follows on the same side starts a new program,
+with the stock where it is: work zero stays as it was. Use it to bore
+alignment holes, pin the stock through them, and then cut the part.
+
+1. Open the operation that comes before the pause, such as the Bore.
+2. In **Order**, tick **Stop after**.
+3. Type what to do at the stop in **Note**, such as `Pin the stock
+   through the four holes`.
+
+The list shows a line under the operation, *Stop:* and your note. The
+next program says the note in its header, and the export's steps say it
+before that program. Simulate pauses there. A stop on an unticked
+operation, or on the last operation of its side, ends no program, and a
+hint says so. Every setting is in [Stop
+after](../reference/operations/index.md#stop-after).
+
+<!-- TODO(v0.7.1 pictures): the Bore's editor with Stop after ticked and its note, and the Stop line under it in the list -->
+
 ## Targets
 
 The **Targets** row says what the operation cuts. While the operation is

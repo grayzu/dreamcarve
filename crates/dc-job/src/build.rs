@@ -65,12 +65,17 @@ pub enum Tier {
 
 impl Tier {
     /// The tier of a warning with `code`: a hint for
-    /// `tool_change_avoidable`, `unused_tool` and `no_alignment_holes`,
+    /// `tool_change_avoidable`, `unused_tool`, `no_alignment_holes`,
+    /// `stop_after_disabled` and `stop_after_last`,
     /// a warning otherwise.
     #[must_use]
     pub fn of_warning_code(code: &str) -> Self {
         match code {
-            "tool_change_avoidable" | "unused_tool" | sides::NO_ALIGNMENT_HOLES_CODE => Self::Hint,
+            "tool_change_avoidable"
+            | "unused_tool"
+            | "stop_after_disabled"
+            | "stop_after_last"
+            | sides::NO_ALIGNMENT_HOLES_CODE => Self::Hint,
             _ => Self::Warning,
         }
     }
@@ -1337,6 +1342,7 @@ fn shares(
             board: program.board,
             face: program.face,
             glued: program.glued,
+            stop: program.stop.clone(),
         };
         let upto = dc_gcode::estimate(&read, &post).ok()?;
         out.push(Some(gained(&upto, &before)));

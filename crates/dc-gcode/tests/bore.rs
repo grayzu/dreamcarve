@@ -96,6 +96,7 @@ fn five_mm_hole() -> (Project, BoreOp) {
     project.tabs = Vec::new();
     let op = BoreOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Screw hole".into(),
         enabled: true,

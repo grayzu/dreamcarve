@@ -1009,6 +1009,10 @@ none_on_side = "Nothing is cut from this side yet. Add an operation here, or mov
 # The divider after an Inlay on the model's surface (carved-inlay
 # addendum, capability 213): what is below it is cut after the glue-up.
 glue_up = "Glue-up: the plug is glued in and its back sawn to the stock top. What follows is cut after it."
+# The divider after an operation marked Stop after (stop-after spec,
+# capability 243): the program ends there.
+stop = "Stop: the program ends here."
+stop_note = "Stop: {note}"
 add_hint = "Add an operation to the selected shapes"
 duplicate = "Duplicate"
 add_rest_rough = "Add rest rough"
@@ -1319,6 +1323,12 @@ tabs = "Tab request"
 tabs_help = "Tabs still to be placed on the parts this Profile cuts; Place tabs turns them into placed tabs."
 machining_order = "Machining order"
 machining_order_help = "Cut each shape to full depth before the next, or each pass across every shape."
+# Stop after (stop-after spec, capability 243): the program ends after
+# this operation, and the note goes with the stop.
+stop_after = "Stop after"
+stop_after_help = "End the program after this operation. What follows on this side starts a new program, with the stock where it is."
+stop_note = "Note"
+stop_note_help = "What to do at the stop, such as pinning the stock: at most 64 characters. It is written in the next program's header and shown where the stop is."
 safe_z = "Safe Z"
 safe_z_help = "The height above the stock top the bit lifts to between cuts, in the project's units: above 0."
 # Slice 11 (#540): the start point's pick, the tab request's settings, and

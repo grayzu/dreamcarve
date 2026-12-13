@@ -204,6 +204,7 @@ fn variants(plaque: &Project, id: &str) -> Result<Vec<(&'static str, Project)>, 
                 if let Operation::Bore(bore) = op {
                     *op = Operation::Drill(DrillOp {
                         twin: None,
+                        stop_after: None,
                         id: bore.id.clone(),
                         name: bore.name.clone(),
                         enabled: bore.enabled,

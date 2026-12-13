@@ -166,6 +166,7 @@ fn star_project(thickness_mm: f64) -> Project {
 fn inlay(side: Board) -> InlayOp {
     InlayOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Star".into(),
         enabled: true,
@@ -451,6 +452,7 @@ fn female_equals_a_flat_depth_v_carve() {
         };
         let carve = VCarveOp {
             twin: None,
+            stop_after: None,
             id: op.id.clone(),
             name: op.name.clone(),
             enabled: true,

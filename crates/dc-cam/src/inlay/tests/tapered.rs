@@ -294,6 +294,7 @@ fn tapered_female_equals_a_flat_depth_v_carve() {
             };
             let carve = VCarveOp {
                 twin: None,
+                stop_after: None,
                 id: op.id.clone(),
                 name: op.name.clone(),
                 enabled: true,

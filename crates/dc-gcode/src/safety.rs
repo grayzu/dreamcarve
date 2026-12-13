@@ -87,6 +87,7 @@ use crate::ExportError;
 use crate::arcfit::{MIN_RUN_CHORDS, arc_chord_deviation_mm, shallow_arc_midpoint};
 use crate::emit::{
     Solid, changes_tools_in_program, code_words, controller_sets_units, glue_up_line, side_lines,
+    stop_line,
 };
 use crate::material::{self, Material, TabSpine};
 use crate::parse::{
@@ -324,6 +325,52 @@ fn check_glue_up_header(text: &str, post: &PostProcessor, glued: bool) -> Result
         Ok(())
     } else {
         Err(ExportError::GlueUpHeader { glued })
+    }
+}
+
+/// S38 (stop-after spec): no span of the program is of an operation
+/// after one marked Stop after, and the first program after a stop,
+/// `stop`, names it in its header once, with the line the emitter writes
+/// ([`crate::emit::stop_line`]).
+///
+/// # Errors
+///
+/// [`ExportError::StopRunsOn`] and [`ExportError::StopHeader`].
+pub(crate) fn check_stop(
+    text: &str,
+    post: &PostProcessor,
+    spans: &[OpSpan<'_>],
+    stop: Option<&Operation>,
+) -> Result<(), ExportError> {
+    for (k, span) in spans.iter().enumerate() {
+        if span.op.enabled()
+            && span.op.stop_after().is_some()
+            && let Some(next) = spans
+                .iter()
+                .skip(k + 1)
+                .find(|later| later.op.id() != span.op.id())
+        {
+            return Err(ExportError::StopRunsOn {
+                op: span.op.id().clone(),
+                next: next.op.id().clone(),
+            });
+        }
+    }
+    let Some(stop) = stop else {
+        return Ok(());
+    };
+    let expected = stop_line(post, stop);
+    let found = text
+        .lines()
+        .map(without_line_number)
+        .filter(|line| *line == expected)
+        .count();
+    if found == 1 {
+        Ok(())
+    } else {
+        Err(ExportError::StopHeader {
+            op: stop.id().clone(),
+        })
     }
 }
 

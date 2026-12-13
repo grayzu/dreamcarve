@@ -603,6 +603,24 @@ pub enum Operation {
     SurfaceFinish(SurfaceFinishOp),
 }
 
+/// A stop after an operation (stop-after spec, capability 238): its
+/// side's program ends after the operation, and the operations that
+/// follow start a new one, the stock where it is. In the file
+/// `"stop_after": { "note": "…" }`, the note left out when empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StopAfter {
+    /// What to do at the stop ("Pin the stock through the four holes"),
+    /// at most [`STOP_NOTE_MAX_CHARS`] characters on one line; may be
+    /// empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+/// The longest stop note, in characters: as long as any name a program
+/// writes in a comment.
+pub const STOP_NOTE_MAX_CHARS: usize = 64;
+
 /// Whether a length is exactly 0, positive or negative: what a file
 /// leaves out of a field that is 0 by default. Any other value, however
 /// small, is written, so a file reads back as the project it was.
@@ -707,6 +725,28 @@ impl Operation {
     #[must_use]
     pub fn with_id(mut self, id: OperationId) -> Self {
         each_kind!(&mut self, op => op.id = id);
+        self
+    }
+
+    /// The operation enabled or not, every other setting as it was.
+    #[must_use]
+    pub fn with_enabled(mut self, enabled: bool) -> Self {
+        each_kind!(&mut self, op => op.enabled = enabled);
+        self
+    }
+
+    /// The stop after the operation, if it has one (stop-after spec,
+    /// capability 238): its program ends after it.
+    #[must_use]
+    pub fn stop_after(&self) -> Option<&StopAfter> {
+        each_kind!(self, op => op.stop_after.as_ref())
+    }
+
+    /// The operation with `stop` as its stop after, every other setting
+    /// as it was.
+    #[must_use]
+    pub fn with_stop_after(mut self, stop: Option<StopAfter>) -> Self {
+        each_kind!(&mut self, op => op.stop_after = stop);
         self
     }
 
@@ -933,6 +973,11 @@ pub struct SurfaceRoughOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// Instances of models, cut as one surface.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with: an end mill is usual, a ball nose accepted.
@@ -1010,6 +1055,11 @@ pub struct SurfaceFinishOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// Instances of models, cut as one surface.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with: a ball nose, a tapered ball nose, an end
@@ -1204,6 +1254,11 @@ pub struct PhotoVCarveOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// The bitmap to carve, by its id (`"b1"`).
     pub image: BitmapId,
     /// The tool to carve with: a V-bit.
@@ -1364,6 +1419,11 @@ pub struct ProfileOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// Instances whose outlines are cut.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with.
@@ -1529,6 +1589,11 @@ pub struct PocketOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// Instances whose insides are cleared.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with. Offsets by half its diameter, so it must be
@@ -1663,6 +1728,11 @@ pub struct DrillOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// Instances to drill at the centre of. A target that is not a circle
     /// is skipped with a warning at export.
     pub targets: Vec<InstanceId>,
@@ -1724,6 +1794,11 @@ pub struct BoreOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// Instances to bore. A target that is not a circle is skipped with a
     /// warning at export.
     pub targets: Vec<InstanceId>,
@@ -1778,6 +1853,11 @@ pub struct VCarveOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// Instances whose closed outlines are carved. An open path is skipped
     /// with a warning at export.
     pub targets: Vec<InstanceId>,
@@ -1891,6 +1971,11 @@ pub struct InlayOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// Instances whose closed outlines are the design, nested even-odd as
     /// a V-Carve's.
     pub targets: Vec<InstanceId>,
@@ -2151,6 +2236,11 @@ pub struct EngraveOp {
     /// is on the top side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<OperationId>,
+    /// Whether the program ends after this operation, and the note that
+    /// goes with the stop (stop-after spec, capability 238; format 34).
+    /// Absent from the file when unset. Each twin's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<StopAfter>,
     /// Instances whose paths are traced.
     pub targets: Vec<InstanceId>,
     /// The tool to cut with. Any cutter.

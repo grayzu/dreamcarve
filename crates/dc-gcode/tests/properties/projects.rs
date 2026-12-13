@@ -528,6 +528,7 @@ fn profile_project_of(
                     let depth_mm = depth.depth_mm(s.thickness_mm);
                     Operation::Profile(ProfileOp {
                         twin: None,
+                        stop_after: None,
                         id: OperationId::new("o1"),
                         name: "Profile".into(),
                         enabled: true,
@@ -615,6 +616,7 @@ pub fn pocket_project() -> impl Strategy<Value = Project> {
                 project(setup, |s, targets| {
                     Operation::Pocket(PocketOp {
                         twin: None,
+                        stop_after: None,
                         id: OperationId::new("o1"),
                         name: "Pocket".into(),
                         enabled: true,
@@ -671,6 +673,7 @@ pub fn drill_project() -> impl Strategy<Value = Project> {
                 project(setup, |s, targets| {
                     Operation::Drill(DrillOp {
                         twin: None,
+                        stop_after: None,
                         id: OperationId::new("o1"),
                         name: "Drill".into(),
                         enabled: true,
@@ -738,6 +741,7 @@ pub fn bore_project() -> impl Strategy<Value = Project> {
                 project(setup, |s, targets| {
                     Operation::Bore(BoreOp {
                         twin: None,
+                        stop_after: None,
                         id: OperationId::new("o1"),
                         name: "Bore".into(),
                         enabled: true,
@@ -771,6 +775,7 @@ pub fn engrave_project() -> impl Strategy<Value = Project> {
                 project(setup, |s, targets| {
                     Operation::Engrave(EngraveOp {
                         twin: None,
+                        stop_after: None,
                         id: OperationId::new("o1"),
                         name: "Engrave".into(),
                         enabled: true,
