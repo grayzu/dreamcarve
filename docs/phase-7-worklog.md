@@ -2715,3 +2715,21 @@ thickness or the work zero (the quick start edits the file there).
   the slots between the blocks are out of reach; `CHANGELOG.md` still
   names `rest_rough_slots` (release cleanup); neither feature is
   checked by eye, and no book pictures were taken.
+
+- **2026-12-13, rest rough at Leave across 0 and the tab export check.**
+  The export pass refused a good rest rough at Leave across 0: S37 held
+  a move to the first grown center area holding its start; it now joins
+  the areas that overlap (`06f2ea2b`; no tolerance loosened). S39
+  (public rule 28, capability 276, acceptance 277–279, slice 70): no
+  cut of any operation may enter a tab below its top; merged at
+  `27f27cd`'s parent merge. A drawn shape's two-sided tabs now follow
+  node edits. Gate on the merged tree: 5,490 passed, 1 failed, 59
+  ignored; the failure was
+  `surface_ops::a_surface_rough_shows_its_settings_by_choice` exceeding
+  `max_steps` while the unreached-area read-out repainted (1 run in 4);
+  it now waits fixed frames and passed 6 runs of the file. Open: rest
+  roughs are slow on the dense map (check about 6 min in debug); a
+  Profile on a model's outline does not rise over model tabs and S39
+  does not check it (open question 20); a replaced shape's two-sided
+  tabs are neither moved nor removed; separate blocks under *To the
+  model's edge* read "Nothing left unreached".

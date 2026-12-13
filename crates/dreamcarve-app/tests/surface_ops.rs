@@ -348,16 +348,18 @@ fn a_surface_rough_shows_its_settings_by_choice() {
                 .is_some(),
         )
     };
+    // The read-out of what the rough could not reach repaints while it is
+    // worked out, so these wait a fixed number of frames.
     assert_eq!(lists(&h), (false, false));
     h.get_by_role_and_label(Role::ComboBox, "Boundary").click();
-    h.run();
+    h.run_steps(12);
     h.get_by_label("Inside shapes").click();
-    h.run();
+    h.run_steps(12);
     assert_eq!(lists(&h), (true, true));
     h.get_by_role_and_label(Role::ComboBox, "Boundary").click();
-    h.run();
+    h.run_steps(12);
     h.get_by_label("The whole stock").click();
-    h.run();
+    h.run_steps(12);
     assert_eq!(lists(&h), (false, false));
     let Operation::SurfaceRough(op) = operation(&h, &id) else {
         panic!("a rough");
