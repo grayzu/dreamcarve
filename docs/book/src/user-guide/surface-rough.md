@@ -230,9 +230,21 @@ cuts only what the rough before it could not reach.
 <!-- TODO(v0.7.1 pictures): a layered map after the 1/4 in rough, the
 inlets it left marked, and after the 1/8 in rest rough. -->
 
+**How much it left.** Under **Rest of**, the panel of every Surface
+Rough says how much its bit could not reach, seen from above: *Left
+unreached: 750 mm² in 309 places*, or *Nothing left unreached*. A rest
+rough's line says what is still left after it. The line is worked out
+while the panel is open, and can take a few seconds on a large map
+([how it is measured](../reference/limits.md#rest-roughing-what-a-rough-left)).
+
 **Making one.** Right-click a Surface Rough in the list and choose
-**Add rest rough**, then a bit from the list that opens beside it: the
-end mills and ball noses, those smaller than the rough's first. The
+**Add rest rough**. The list that opens says what the rough left, then
+names the smaller end mills and ball noses of the project and of your
+tool library, largest first, each with the share of that its rest rough
+would reach: *1/8 end mill: 58 % of what is left*. Choose the bit with
+the share you need; one marked *(library)* is added to the project with
+the rest rough. The project's other end mills and ball noses follow.
+In a rest rough's panel, the **Tool** list shows the same shares. The
 rest rough goes straight after the rough, named after it with "rest",
 with every setting copied, *Rest of* set to the rough and *Order* set
 to *By area*. Undo removes it in one step. **Rest of**, in the Strategy
@@ -275,10 +287,9 @@ Each program that holds it, the export's notes, the setup sheet and
 *Program Details* say so: ``o2 `Rough rest` assumes o1 `Rough` was cut
 first``. The safety pass checks every move of it ([Safety rules](../reference/safety-rules.md), rule 26).
 
-**Slots.** Where an inlet is barely wider than the bit (less than 1.1
-times its diameter), the bit cuts with its whole width. The hint
-`rest_rough_slots` says how many inlets and how deep; the tool's own
-feed and step-down are used, so check they suit a full-width cut.
+**Slots.** Where an inlet is barely wider than the bit, the bit cuts
+with its whole width: take such a rest rough gently, with a lighter
+step-down or feed.
 
 **Chains.** A rest rough may rest on a rest rough: a 1/4 in rough, a
 1/8 in rest of it, then a 1/16 in rest of that. Each cuts only what

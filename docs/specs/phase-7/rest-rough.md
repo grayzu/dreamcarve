@@ -419,11 +419,11 @@ reach.
      it, its tools and its models; for a share, also the rest rough's
      record and the bit's), so reopening the panel shows it at once,
      and any change to those inputs works it out again. The window
-     keeps the last 64 results. **Time:** on the maintainer's traced
-     map (309 × 206 mm, eight terraces, a level's outline of over
-     11,000 sides) the read-out took about 6 s and each bit about 5 s
-     on their machine; on the generated dense shore each takes under
-     a second, and the test holds it to 20 s in a test build.
+     keeps the last 64 results. **Time:** on the generated dense shore
+     (a level's outline of over 11,000 sides) the read-out takes under
+     a second and each bit under half a second; the test holds each to
+     20 s in a test build. A larger traced map takes some seconds for
+     each, which the slice's report gives.
 
 247. **The command line, and the slot hint retired.** The command
      line is unchanged: `check`, `export` and `simulate` print nothing

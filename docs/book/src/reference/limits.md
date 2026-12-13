@@ -113,3 +113,45 @@ gives one, are on its reference page:
 
 The safety check's own slack, how far a written move may differ from
 its toolpath, is given with each rule in [Safety rules](safety-rules.md).
+
+## Rest roughing: what a rough left
+
+From [Surface Rough](../user-guide/surface-rough.md#rest-roughing).
+
+**Left unreached.** At each level of a Surface Rough (its chain's first
+rough's levels, for a rest rough), what it left is the level's area
+less what a disc as wide as its bit and twice its **Leave across** can
+sweep inside that area. The skin the leave keeps on a wall counts as
+reached. The levels are joined as seen from above: a spot is left when
+it is left at any level, and a column of stock counts once, whatever
+its depth. A *place* is one connected piece of that; a piece under
+0.1 mm² is not counted, in the area or as a place. With several models,
+each is taken on its own. The area is shown in whole mm², or in in² to
+two decimals when the project's units are inches.
+
+**A bit's share.** For each bit, DreamCarve works out what the rest
+rough **Add rest rough** would make with it (the rough's settings, Leave
+across and down included) would cut: at each of those levels, its tool
+centers, as the rest rough plans them, swept by its bit and leave. The
+share is the part of the area left that this sweep reaches, rounded to
+a whole percent; it shows 100 % only when nothing would be left. The
+list offers the end mills and ball noses smaller than the rough's bit,
+the eight largest, from the project and the tool library; a library bit
+of the same kind and size as one listed is left out.
+
+**Measured.** On DreamCarve's generated test maps, roughed with a
+6.35 mm end mill and 0.3 mm or 0.32 mm left each way (a map with
+inlets 0.4, 0.9, 1.5 and 2.5 times the bit wide, channels of those
+widths, and a traced shore whose levels' outlines have over 11,000
+sides), the area left agreed with a simulation of the rough's own
+toolpath to within 1 %. Each bit's share (3.175, 2, 1.5875 and 1 mm end
+mills) agreed with building that rest rough and simulating it after the
+rough to within 1.5 percentage points. On the traced shore the area
+took under a second, and each share under half a second.
+
+**When it is worked out.** Only while a Surface Rough's panel, the
+**Add rest rough** list or a rest rough's **Tool** list is open; never
+while toolpaths are generated. Up to three are worked out at once, off
+the window's thread; one no longer shown is stopped. A result is kept
+until the rough, the operations before it, its bits or its models
+change. The command line does not report it.
