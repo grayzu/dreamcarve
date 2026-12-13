@@ -1263,3 +1263,48 @@ fn what_is_left_and_what_a_bit_reaches_agree_with_the_simulation() {
     let (svg, size) = channel_map_with(7, 6.35, [0.4, 0.9, 1.5, 2.5]);
     reach_on("channels", &svg, size, false, &bits);
 }
+
+/// A rest rough with no Leave across exports: the dense shore going
+/// down, roughed with the maintainer's settings but leaving 0 mm each
+/// way, and rest roughed (as *Add rest rough* makes it) with each of a
+/// 1/8 in, 2 mm, 1/16 in and 1 mm end mill, builds through the export
+/// safety pass. Each was refused by S37 at about Z 11.65, "outside what
+/// it cuts at that height" (2026-12-12), and built with 0.32 mm.
+#[test]
+fn a_rest_rough_leaving_nothing_across_exports_on_the_dense_shore() {
+    let (svg, size) = dense_shore();
+    let rough = Rough {
+        leave_mm: 0.0,
+        ..Rough::reported()
+    };
+    let project = roughed(&svg, size, &[(0.0, 0.0)], &rough);
+    let Operation::SurfaceRough(big) = project.operations[0].clone() else {
+        panic!("the rough is first");
+    };
+    for (k, diameter_mm) in [3.175, 2.0, 1.5875, 1.0].into_iter().enumerate() {
+        let tool = dc_project::Tool {
+            id: ToolId::new(format!("t{}", 20 + k)),
+            name: format!("{diameter_mm} mm end mill"),
+            diameter_mm,
+            ..project.tools[0].clone()
+        };
+        let rest = dc_job::reach::rest_rough_of(&big, &tool.id, dc_project::OperationId::new("o9"));
+        let mut built = project.clone();
+        built.tools.push(tool);
+        built.operations.push(Operation::SurfaceRough(rest));
+        let result = dc_job::build(&built, ProgramSplit::ProjectDefault, DATE);
+        assert!(
+            result.findings.errors.is_empty(),
+            "{diameter_mm} mm: {:?}",
+            result.findings.errors
+        );
+        let generated = result.generated.unwrap();
+        assert!(
+            generated
+                .iter()
+                .any(|g| g.op.id().as_str() == "o9"
+                    && g.toolpath.moves.iter().any(dc_cam::Move::is_cut)),
+            "{diameter_mm} mm: the rest cuts nothing"
+        );
+    }
+}
