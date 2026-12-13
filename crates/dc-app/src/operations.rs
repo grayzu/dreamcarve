@@ -467,6 +467,7 @@ fn with_tool(
         }
         Kind::Pocket => Operation::Pocket(PocketOp {
             twin: None,
+            stop_after: None,
             id,
             name,
             enabled: true,
@@ -493,6 +494,7 @@ fn with_tool(
         }
         Kind::Bore => Operation::Bore(BoreOp {
             twin: None,
+            stop_after: None,
             id,
             name,
             enabled: true,
@@ -508,6 +510,7 @@ fn with_tool(
         }),
         Kind::Engrave => Operation::Engrave(EngraveOp {
             twin: None,
+            stop_after: None,
             id,
             name,
             enabled: true,
@@ -526,6 +529,7 @@ fn with_tool(
         }),
         Kind::VCarve => Operation::VCarve(VCarveOp {
             twin: None,
+            stop_after: None,
             id,
             name,
             enabled: true,
@@ -546,6 +550,7 @@ fn with_tool(
         }),
         Kind::Inlay => Operation::Inlay(InlayOp {
             twin: None,
+            stop_after: None,
             id,
             name,
             enabled: true,
@@ -575,6 +580,7 @@ fn with_tool(
         // Capability 143's table.
         Kind::SurfaceRough => Operation::SurfaceRough(SurfaceRoughOp {
             twin: None,
+            stop_after: None,
             id,
             name,
             enabled: true,
@@ -597,6 +603,7 @@ fn with_tool(
         // Capability 144's table.
         Kind::SurfaceFinish => Operation::SurfaceFinish(SurfaceFinishOp {
             twin: None,
+            stop_after: None,
             id,
             name,
             enabled: true,

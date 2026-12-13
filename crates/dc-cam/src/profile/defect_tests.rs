@@ -142,6 +142,7 @@ fn a_start_at_the_first_vertex_of_a_missing_shape_is_an_internal_defect() {
     let project = sample_project();
     let op = ProfileOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,

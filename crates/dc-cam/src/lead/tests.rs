@@ -505,6 +505,7 @@ fn project_of(shapes: &[(&str, Vec<Polyline>)]) -> Project {
 fn profile(p: &Project, side: Side, lead: Option<Lead>) -> ProfileOp {
     ProfileOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,

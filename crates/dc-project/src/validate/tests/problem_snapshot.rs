@@ -196,6 +196,18 @@ fn samples() -> Vec<Problem> {
             operation: op(),
             name: name(),
         },
+        Problem::StopNoteInvalid {
+            operation: op(),
+            name: name(),
+        },
+        Problem::StopAfterDisabled {
+            operation: op(),
+            name: name(),
+        },
+        Problem::StopAfterLast {
+            operation: op(),
+            name: name(),
+        },
         Problem::CannedCyclesUnsupported {
             post: "grbl".into(),
         },

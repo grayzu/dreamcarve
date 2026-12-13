@@ -65,4 +65,5 @@ pub use dc_cam::{
 };
 pub use dc_gcode::{
     AxisRange, EmitOp, Estimate, ExportError, ExportWarning, Extents, Program, ProgramSplit, Setup,
+    StopNote,
 };

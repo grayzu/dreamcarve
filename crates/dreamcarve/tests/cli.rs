@@ -9574,6 +9574,7 @@ fn engrave_exports_and_passes_safety() {
     };
     project.operations = vec![Operation::Engrave(EngraveOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("op1"),
         name: "Engrave".into(),
         enabled: true,
@@ -11729,6 +11730,7 @@ fn estimate_project(dir: &Path) -> PathBuf {
     let mut project = load_file(&dcv).project;
     project.operations = vec![Operation::Engrave(EngraveOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("op1"),
         name: "Engrave".into(),
         enabled: true,

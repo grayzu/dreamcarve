@@ -1346,6 +1346,16 @@ pub fn glue_up_instruction(project: &Project) -> Option<String> {
         })
 }
 
+/// What the operator does at the stop `program` comes straight after
+/// (stop-after spec, capability 241): ``Stop after o1 `Bore`: Pin the
+/// stock through the four holes. Leave the stock where it is.``; `None`
+/// for a program after no stop.
+#[must_use]
+pub fn stop_instruction(program: &Program) -> Option<String> {
+    let _ = program;
+    None
+}
+
 /// What the operator does before the first program of `program`'s setup
 /// (S28, S34): the glue-up's step before the stock's programs after a
 /// glue-up ([`glue_up_instruction`]); the turn before the bottom side's

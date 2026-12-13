@@ -9,6 +9,7 @@ mod models;
 mod problem_snapshot;
 mod sides;
 mod step_over;
+mod stops;
 mod twins;
 
 use super::*;

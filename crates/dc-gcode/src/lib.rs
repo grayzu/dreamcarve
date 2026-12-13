@@ -26,8 +26,9 @@ pub mod transform;
 
 pub use dc_project::PostProcessor;
 pub use emit::{
-    CannedExpansion, EmitOp, ExportWarning, FirstTool, Pause, Program, ProgramSplit, Setup, emit,
-    emit_programs, machine_lift_limits_note, scaling_note, written_by_setup, written_runs,
+    CannedExpansion, EmitOp, ExportWarning, FirstTool, Pause, Program, ProgramSplit, Setup,
+    StopNote, emit, emit_programs, machine_lift_limits_note, scaling_note, written_by_setup,
+    written_runs,
 };
 pub use error::ExportError;
 pub use estimate::{Estimate, estimate, estimate_moves};

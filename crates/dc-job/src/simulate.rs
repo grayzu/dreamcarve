@@ -89,6 +89,21 @@ pub struct BoardPlan {
     /// frame. `None` for a stock with one side and for the male board,
     /// which is never turned over.
     pub turn: Option<usize>,
+    /// The stops after operations marked Stop after (stop-after spec,
+    /// capability 243), in cut order: where the programs end and the
+    /// playback pauses once. Empty for the male board.
+    pub stops: Vec<PlanStop>,
+}
+
+/// A stop in a board's plan (stop-after spec, capability 243).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanStop {
+    /// The place in [`BoardPlan::runs`] of the first run after the stop.
+    pub at: usize,
+    /// The operation the stop is after.
+    pub op: OperationId,
+    /// Its note; may be empty.
+    pub note: String,
 }
 
 impl BoardPlan {
@@ -149,6 +164,7 @@ impl BoardPlan {
             thickness_mm: self.thickness_mm,
             runs: self.planned_on(face).to_vec(),
             turn: None,
+            stops: Vec::new(),
         }
     }
 
@@ -317,6 +333,7 @@ pub fn plan(
             thickness_mm,
             runs,
             turn,
+            stops: Vec::new(),
         });
     }
     Ok(Plan { boards })

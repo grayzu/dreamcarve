@@ -36,6 +36,7 @@ const CLEARANCE_MM: f64 = 1.0;
 fn pocket(project: &Project, entry: Entry) -> Operation {
     Operation::Pocket(PocketOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o2"),
         name: "Pocket".into(),
         enabled: true,

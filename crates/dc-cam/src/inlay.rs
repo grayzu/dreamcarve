@@ -1432,6 +1432,7 @@ pub fn cut_out_profile(
     });
     let profile = ProfileOp {
         twin: None,
+        stop_after: None,
         id: op.id.clone(),
         name: op.name.clone(),
         enabled: true,

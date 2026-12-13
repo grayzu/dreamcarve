@@ -158,6 +158,21 @@ severity: Warning
 field: operations[o1].alternate_direction
 message: operation `Cut out` (`o1`) asks for Alternate direction, but it cuts no open path; its closed outlines are cut one way round
 
+code: stop_note_invalid
+severity: Error
+field: operations[o1].stop_after.note
+message: operation `Cut out` (`o1`) has a stop note longer than 64 characters or on more than one line; the program after the stop writes it as one comment line
+
+code: stop_after_disabled
+severity: Warning
+field: operations[o1].stop_after
+message: operation `Cut out` (`o1`) is disabled, so its Stop after is ignored: no program ends there
+
+code: stop_after_last
+severity: Warning
+field: operations[o1].stop_after
+message: nothing enabled follows operation `Cut out` (`o1`) on its side, so its Stop after ends no program
+
 code: canned_cycles_unsupported
 severity: Error
 field: post_processor.use_canned_cycles

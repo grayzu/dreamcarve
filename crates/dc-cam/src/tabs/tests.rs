@@ -104,6 +104,7 @@ fn job(
     }];
     let op = ProfileOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Cut out".into(),
         enabled: true,

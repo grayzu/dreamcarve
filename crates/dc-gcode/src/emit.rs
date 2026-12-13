@@ -139,6 +139,26 @@ pub struct Program {
     /// so, and it is checked against the stock solid to its top over
     /// the plug's footprint.
     pub glued: bool,
+    /// The stop this program is the first after (stop-after spec,
+    /// capability 241; S38): its header names it, and a shell says it
+    /// before the program. `None` for every other program.
+    pub stop: Option<StopNote>,
+}
+
+/// The stop a program comes straight after (stop-after spec,
+/// capabilities 238 and 241): the operation marked Stop after that ended
+/// the program before it, and its note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StopNote {
+    /// The operation the stop is after.
+    pub op: OperationId,
+    /// Its name.
+    pub name: String,
+    /// The note, as the project has it; may be empty.
+    pub note: String,
+    /// Whether the program starts with the tool the program before it
+    /// ended with, so the bit and work zero stay as they are.
+    pub tool_kept: bool,
 }
 
 /// The tool a program starts with.
@@ -1003,6 +1023,33 @@ fn rest_line(post: &PostProcessor, project: &Project, op: &Operation) -> Option<
     )
 }
 
+/// The comment line that says a program is the first after the stop
+/// after `op` (stop-after spec, capability 241; S38), as `post` writes a
+/// comment: `( Stopped after o1 Bore: Pin the stock through the four
+/// holes )`, or `( Stopped after o1 Bore )` with no note. The emitter
+/// writes it and the safety pass looks for it, both through this.
+pub(crate) fn stop_line(post: &PostProcessor, op: &Operation) -> String {
+    let note = op.stop_after().map_or("", |stop| stop.note.as_str());
+    let text = if note.trim().is_empty() {
+        format!("Stopped after {} {}", op.id(), comment_text(op.name()))
+    } else {
+        format!(
+            "Stopped after {} {}: {}",
+            op.id(),
+            comment_text(op.name()),
+            comment_text(note)
+        )
+    };
+    format!(
+        "{} {} {}",
+        post.program.comment_prefix,
+        sanitize_comment(&text, 3 * MAX_PLACEHOLDER_CHARS),
+        post.program.comment_suffix
+    )
+    .trim_end()
+    .to_owned()
+}
+
 /// The entries of `on_board`, the enabled entries of one setup in cut
 /// order, that are written (decided 2026-12-06): all but those of a
 /// tool run in which nothing is cut. A tool run is the consecutive
@@ -1685,6 +1732,7 @@ fn emit_enabled(
             board: enabled.first().map_or(Board::Female, |e| e.board),
             face,
             glued: solid.is_some(),
+            stop: None,
         },
         warnings,
     ))

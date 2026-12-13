@@ -97,6 +97,7 @@ fn ring_project(hole_radius_mm: f64) -> Project {
 fn profile_op(project: &Project, side: Side, direction: CutDirection) -> ProfileOp {
     ProfileOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,

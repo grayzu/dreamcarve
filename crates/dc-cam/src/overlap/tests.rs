@@ -74,6 +74,7 @@ fn project(
 fn profile_op(project: &Project, side: Side) -> ProfileOp {
     ProfileOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,

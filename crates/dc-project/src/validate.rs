@@ -497,6 +497,42 @@ pub enum Problem {
         /// Its display name.
         name: String,
     },
+    /// A stop's note is longer than [`crate::STOP_NOTE_MAX_CHARS`] or
+    /// holds a line break (stop-after spec, capability 242): a program
+    /// writes it as one comment line. An error.
+    #[error(
+        "operation `{name}` (`{operation}`) has a stop note longer than 64 characters or on more than one line; the program after the stop writes it as one comment line"
+    )]
+    StopNoteInvalid {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+    },
+    /// A disabled operation is marked Stop after (stop-after spec,
+    /// capability 242): nothing of it is written, so no program ends
+    /// there. A warning, which a shell shows as a hint.
+    #[error(
+        "operation `{name}` (`{operation}`) is disabled, so its Stop after is ignored: no program ends there"
+    )]
+    StopAfterDisabled {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+    },
+    /// An operation is marked Stop after and no enabled operation follows
+    /// it on its side (stop-after spec, capability 242): the stop ends no
+    /// program. A warning, which a shell shows as a hint.
+    #[error(
+        "nothing enabled follows operation `{name}` (`{operation}`) on its side, so its Stop after ends no program"
+    )]
+    StopAfterLast {
+        /// The operation.
+        operation: OperationId,
+        /// Its display name.
+        name: String,
+    },
     /// Canned cycles are on, but the post-processor definition has none
     /// (functional spec capability 14), so the choice could only be
     /// ignored. An error.
@@ -2699,7 +2735,8 @@ problem_codes! {
     DepthMiddleOneSided, DepthChoiceRefused, TwinBroken, TwinKindRefused,
     TwinDiffers,
     ContourDepthOutOfStock, ContourNoRegions, ContourTooManyRegions, ContourRowsMismatch,
-    ContourSettingRange, AlternateDirectionUnused,
+    ContourSettingRange, AlternateDirectionUnused, StopNoteInvalid, StopAfterDisabled,
+    StopAfterLast,
 }
 
 impl Problem {
@@ -2713,6 +2750,8 @@ impl Problem {
                 | Self::UnusedTool { .. }
                 | Self::OpenProfile { .. }
                 | Self::AlternateDirectionUnused { .. }
+                | Self::StopAfterDisabled { .. }
+                | Self::StopAfterLast { .. }
                 | Self::StepDownAboveDiameter { .. }
                 | Self::SpindleSpeedHigh { .. }
                 | Self::PlungeAboveFeed { .. }
@@ -2842,6 +2881,12 @@ impl Problem {
             }
             Self::AlternateDirectionUnused { operation, .. } => {
                 Some(format!("operations[{operation}].alternate_direction"))
+            }
+            Self::StopNoteInvalid { operation, .. } => {
+                Some(format!("operations[{operation}].stop_after.note"))
+            }
+            Self::StopAfterDisabled { operation, .. } | Self::StopAfterLast { operation, .. } => {
+                Some(format!("operations[{operation}].stop_after"))
             }
             Self::CannedCyclesUnsupported { .. } => {
                 Some("post_processor.use_canned_cycles".to_owned())

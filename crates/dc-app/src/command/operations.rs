@@ -98,7 +98,9 @@ pub(super) fn duplicate(project: &Project, id: &OperationId) -> Result<Project, 
     let taken_ids: Vec<&str> = project.operations.iter().map(|o| o.id().as_str()).collect();
     let taken_names: Vec<&str> = project.operations.iter().map(Operation::name).collect();
     // A copy is a plain operation, not a twin (capability 192).
-    let mut copy = original.clone().with_twin(None);
+    // Nor does it carry a stop: that stays with the original
+    // (stop-after spec, decided here, 8).
+    let mut copy = original.clone().with_twin(None).with_stop_after(None);
     rename(
         &mut copy,
         OperationId::new(super::instances::next_free_id(&taken_ids, "op")),
@@ -142,6 +144,7 @@ pub(super) fn add_rest_rough(
         rest_of: Some(rough.id.clone()),
         order: SurfaceOrder::ByArea,
         twin: None,
+        stop_after: None,
         ..rough.clone()
     };
     let mut next = project.clone();

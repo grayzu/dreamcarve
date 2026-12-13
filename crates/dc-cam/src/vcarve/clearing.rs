@@ -226,6 +226,7 @@ pub(crate) fn runs(
             let (regions, shapes) = renest(&reached)?;
             let pocket = PocketOp {
                 twin: None,
+                stop_after: None,
                 id: passes.op.clone(),
                 name: passes.name.to_owned(),
                 enabled: true,

@@ -205,6 +205,26 @@ pub enum ExportError {
         /// Whether the program is cut after the glue-up.
         glued: bool,
     },
+    /// S38: one program would hold moves of an operation marked Stop
+    /// after and of an operation after it; the program ends at the stop.
+    #[error(
+        "operation `{next}` is in the same program as `{op}`, which is marked Stop after; the program ends after it; nothing is exported"
+    )]
+    StopRunsOn {
+        /// The operation marked Stop after.
+        op: OperationId,
+        /// The first operation after it in the program.
+        next: OperationId,
+    },
+    /// S38: the first program after a stop does not name the stop in its
+    /// header, once, or a program names a stop it does not follow.
+    #[error(
+        "the program's header does not name the stop after `{op}` once, as the first program after it must; nothing is exported"
+    )]
+    StopHeader {
+        /// The operation the stop is after.
+        op: OperationId,
+    },
     /// S34: after a glue-up, a rapid passes over the plug's footprint
     /// below the stock top (and its entry clearance), where the plug
     /// stands solid to the top whatever was cut before.

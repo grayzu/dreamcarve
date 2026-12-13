@@ -133,6 +133,7 @@ fn hole_project() -> Project {
 fn op(p: &Project, side: Side, entry: Entry) -> ProfileOp {
     ProfileOp {
         twin: None,
+        stop_after: None,
         id: OperationId::new("o1"),
         name: "Profile".into(),
         enabled: true,

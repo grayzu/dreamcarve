@@ -1340,6 +1340,7 @@ fn shares(
             board: program.board,
             face: program.face,
             glued: program.glued,
+            stop: program.stop.clone(),
         };
         let upto = dc_gcode::estimate(&read, &post).ok()?;
         out.push(Some(gained(&upto, &before)));
