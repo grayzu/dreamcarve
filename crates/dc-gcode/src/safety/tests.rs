@@ -5787,5 +5787,6 @@ mod s18;
 mod sides;
 mod stops;
 mod surface;
+mod tabs;
 mod tapered;
 mod tapered_inlay;

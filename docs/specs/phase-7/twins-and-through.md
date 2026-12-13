@@ -19,8 +19,8 @@ from two notes of their end-to-end testing:
 195–207, S28–S30), phase 1 acceptance 5 and S1 (the through cut), and
 `contour-heightmap.md` (171–187, 208–219, S31, slices 37–45), which
 ships in the same release. Numbering: capabilities 188–199, 223 and
-233–237, acceptance tests 220–229, 248 and 258–263, safety rules S32,
-S33 and S36, slices 46–51, 65 and 66 (200–214,
+233–237 and 276, acceptance tests 220–229, 248, 258–263 and 277–279,
+safety rules S32, S33, S36 and S39, slices 46–51, 65, 66 and 70 (200–214,
 230–239 and S34–S35 are `both-ways-and-carved-inlay.md`'s, 215–222
 and 240–247 `rough-leave-and-air-cuts.md`'s; renumbered 2026-12-10).
 **Decision records:** ADR-0002 (project format): one format bump,
@@ -580,6 +580,76 @@ their tabs, Height and all, byte for byte.
 
 The maintainer agreed sub-decisions 2, 4, 5, 6 and 7 on 2026-12-14.
 
+### No cut goes into a tab (amendment, slice 70)
+
+**Asked by the maintainer:** the written program itself is checked
+against the tabs that hold the part, independently of the generator.
+Until now the safety pass held a Profile's own straight plunges at its
+tabs (S9's tab rule, public rule 12) and trusted the generator for every
+other move: a Profile whose toolpath ran through a tab at full depth, or
+a Pocket that cleared across one, was written. This holds one-sided and
+two-sided projects alike, and changes no program that keeps its tabs.
+
+276. **No cut goes into a tab** (S39). Before a program is written, no
+     cutting move of any of its operations may take the tool into a
+     tab.
+     - **The tabs** are those of the program's side: the project's
+     placed tabs, those a Profile's tab request places, and a drawn
+     shape's two-sided tab (233) as that side's view holds it, its top
+     the face that side sees (234); on a male board, those an Inlay's
+     cut-out places. Twins are two operations (S33): each side's
+     programs are held to that side's tabs.
+     - **The tab's body** is what the Profiles that cross it leave
+     standing by the span rule (ADR-0005), worked out from the project
+     and never from a toolpath. At a height between a crossing
+     Profile's floor and the tab's top it is the stock within the
+     tool's radius of the stretch of that Profile's bit path that rises
+     over the tab there (the tab's width plus the tool's diameter along
+     the path, a smooth tab's slope above that height, the outline's
+     tabs merged), and at least the radius from every other stretch of
+     the paths of every Profile that crosses it. The bit's path is the
+     one on the side the Profile cuts: in the waste for Inside and
+     Outside, the outline On line, beside an open path for Left and
+     Right. Every enabled Profile of the side that cuts something
+     crosses, whichever program holds it, before a stop or a glue-up or
+     after it. Below every crossing Profile's floor there is no tab,
+     only stock no Profile cut round.
+     - **The moves** are every cutting move (`G1`, `G2`, `G3`, and the
+     feed moves a canned cycle stands for) of every operation of the
+     program: a Profile's laps, ramps, helixes, lead arcs and relief
+     notches, and a Pocket, Drill, another Profile or a surface
+     operation that passes by. Each is read at both ends and at most
+     every 0.05 mm between (a quarter of the tool's radius when that is
+     less), at its own height. The tool is a cylinder of its full
+     radius from its tip up, whatever its shape.
+     - **Tolerance.** The tool is taken narrower by the slack S9 allows
+     (one unit in the last written place, the flatten tolerance, and
+     the arc-fit tolerance when arc fitting is on), and the body
+     thinner on every side by that slack and a tenth of the crossing
+     Profile's tool radius, the margin S9 already allows a plunge at a
+     tab's end. So a cut that reaches into a tab by more than a tenth
+     of that radius and twice the slack is refused; one that grazes
+     the thin cusp where a tab's end meets the far edge of the trench
+     is not.
+     - A move into a tab stops every export path (the Export dialog,
+     the window's Program Details, `dreamcarve export`, `build`, and
+     the emitter called directly) with **`CutIntoTab`**: *emitted line
+     57 takes operation `op2`'s tool into tab `tab3` at 1.0000 mm
+     above stock bottom; the tab stands to 3.0000 mm and holds the
+     part; nothing is exported*.
+     - A model's tab on a model is held as before, by S23 to S25
+     (public rule 17), for every surface operation of both sides; this
+     rule does not read it (sub-decision 4).
+
+| # | Sub-decision | Why |
+| --- | --- | --- |
+| 1 | Every cutting move of every operation of the side counts, not only the Profiles that cross the tab (proposed, taken) | a Pocket that clears the waste, or a neighbor's Profile, frees the part as surely; ADR-0005 stands: only a crossing Profile rises over a tab, and any other cut that would go into one is refused, not lifted |
+| 2 | The body is what the crossing Profiles leave by the span rule, not a rectangle in the world nor a model tab's bar (proposed, taken) | the rule then holds exactly the stock the generator must leave, so a generator that keeps the span rule always passes, and the rule is the documented one |
+| 3 | The tool is a full cylinder from its tip up (proposed, taken) | never less strict than the tool; a V-bit or ball nose below a tab's top beside it is rare |
+| 4 | A model's tab on a model stays with rule 17 (proposed, taken) | its body, the bar of 163, is made by the surface operations' own code, which already holds every move of them; a Profile on a model's outline does not rise over a model's tab, which open question 20 asks about |
+| 5 | Tolerance: a tenth of the crossing tool's radius and the slack (proposed, taken) | the body has thin cusps where a tab's end meets the trench's far edge, which an Inside Profile's ramp in the waste or a relief notch grazes by hundredths of a millimeter; the same margin S9 allows a plunge |
+| 6 | A Profile that cuts nothing crosses nothing (proposed, taken) | nothing of it is cut, so it leaves no tab: a Profile whose tool is too wide for its shape adds no body for others to miss |
+
 ## What is refused
 
 - A twin of a V-Carve, Engrave, Inlay or Photo V-Carve; a twin in a
@@ -592,6 +662,7 @@ allowance of half the thickness or more; `middle ±` anything typed.
 Photo V-Carve, or anything but an operation's final depth.
 - `stock + …` in a depth field; any other name or formula.
 - Exporting with any error above, `shape_loose` (223) included.
+- Exporting a program with a cut into a tab (`CutIntoTab`; 276, S39).
 - In a two-sided project: `--height` for a drawn shape's tab, and a
 tab Thickness above the stock's (`model_tab_size`; 233, 237).
 
@@ -749,6 +820,15 @@ written as an operation of its own side, by the code that does so
 today, so no program holds moves of both sides (S28). Twins whose
 shared settings differ stop export (`twin_differs`) rather than cut
 what the window shows as linked differently on each side.
+- **S39 No cut goes into a tab** (amendment, 276). Every cutting
+move of every operation of a written program misses the body of each
+tab of its side, made from the project as the stock the Profiles that
+cross the tab leave by the span rule (ADR-0005), with the tool taken as
+a cylinder of its radius from its tip up, within S9's slack and a
+tenth of the crossing tool's radius. A move into one is `CutIntoTab`,
+which stops every export path. It is checked on the written text, after
+S1–S38, by the emitter itself whatever its caller checked. Public rule
+28.
 - **S36 A drawn part cut from both sides is never left loose.** In a
 two-sided project, S29's check asks of every drawn part (223) as of a
 model, from the same cells, the same resolved depths (S32) and the
@@ -808,6 +888,8 @@ Proposed entries:
 - [ ] Acceptance tests 220–229 and 248 green on macOS, then on all three
 
   platforms in CI.
+- [ ] S39 refuses a cut into a tab on all six post-processors
+  (acceptance 277), and every committed program with tabs is unchanged.
 - [ ] S32, S33 and S36 have tests on written programs for all six
   post-processors.
 - [ ] Every committed program and golden byte-equal (neither feature
@@ -833,13 +915,14 @@ failing.
 | 51  | **Book and review**: the sections, the spoon quick start redone with twins, review pictures; folded into slice 45's release audit                                                                                           | 47, 49      |
 | 65  | **Two-sided tabs in the model**: `ModelTab` on drawn shapes and its `shape`, each side's view leaving it (234), S36, `tab_request_two_sided`, reading old files and turning over (236), the CLI (237); acceptance 258–262 | 48 |
 | 66  | **Two-sided tabs in the window and the book**: the Tab tool, the shape's Tabs group, the tab's Properties and bridge line, the Profile editor's line, the tree; the Tabs and Two-sided pages and their references; acceptance 263 | 65 |
+| 70  | **No cut into a tab**: the tab body from the project (`dc-gcode` `material/tabs.rs`), S39 in the emitter after the safety pass, `CutIntoTab`, the sabotage tests; the safety rules page (rule 28) and the Tabs page; acceptance 277–279 | 65 |
 
 
 ## Open questions
 
-Every question is decided: the maintainer answered 1–16 on
+Every question but 20 is decided: the maintainer answered 1–16 on
 2026-12-10, and 17–19, raised while slices 46–48 were built, on
-2026-12-11. Where a row's answer has a **Proposed** part, the
+2026-12-11. Question 20 was raised while slice 70 was built. Where a row's answer has a **Proposed** part, the
 maintainer accepted it with the row.
 
 
@@ -864,3 +947,4 @@ maintainer accepted it with the row.
 | 17 | *To the middle* from both faces: how far past the middle does each side cut? | each by the through-cut allowance, overlapping by twice it; the two sides sharing one allowance | **Decided 2026-12-11** by the maintainer: *"yes, cut past middle extends into each hemisphere of the model by the through cut threshold"*: **each side** cuts past the middle by its through-cut allowance, so a pair overlaps by **twice** the allowance (195), as built. |
 | 18 | A drawn part whose cut reaches the stock's edge (a cut-out as large as the board): is it asked by the drawn-part check (223)? | asked, and found loose; not asked, held by what holds the board | **Agreed 2026-12-11** by the maintainer (*"sounds fair"*): **not asked**; the book states it as a limit of the check. Design open question 6. |
 | 19 | Does a Profile's tab request count as tabs for the drawn-part check (223)? | only placed tabs; the request too, placed as every generator places it | **Agreed 2026-12-11** by the maintainer: **the request counts**, placed first as generation places it. |
+| 20 | Should a Profile that cuts a model's outline rise over the model's tabs, and S39 hold it to them? | no, as built: a model's tabs are the surface operations' (163) and rule 17 holds them; yes, as a drawn shape's tab (234) | **Open.** Proposed: yes, in a later slice. As the code reads (no test yet), a Profile may target a model's instance, and nothing makes it rise over that model's tabs or refuses its cut through them; S39 does not read a model's tab (276, sub-decision 4). |

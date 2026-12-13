@@ -30,7 +30,8 @@ use dc_app::tool::{Control, Event, Key, NodeAction, NodeRef, SizeField};
 use dc_app::{App, Command, Pointer, Selection, Tool};
 use dc_geometry::{HandleSide, Path, PathNode, Point, Polyline, Span, Transform, Vertex};
 use dc_project::{
-    FeatureDefinition, FeatureInstance, InstanceId, PlacedTab, Shape, TabId, TabShape,
+    FeatureDefinition, FeatureInstance, Flip, InstanceId, ModelTab, PlacedTab, Shape, Sides, TabId,
+    TabShape,
 };
 
 fn pt(x: f64, y: f64) -> Point {
@@ -760,6 +761,39 @@ fn tabs_follow_an_edited_outline() {
     drag(&mut app, pt(50.0, 25.0), pt(60.0, 25.0));
     let moved = &app.project().tabs[0];
     assert!((moved.x_mm - 60.0).abs() < 1e-9 && (moved.y_mm - 25.0).abs() < 1e-9);
+    assert_eq!(moved.instance, InstanceId::new("i1"));
+}
+
+/// A drawn shape's tab in a two-sided project (twins-and-through
+/// capability 233), which is the shape's own, keeps its place on an
+/// outline whose nodes are edited, as a placed tab does.
+#[test]
+fn two_sided_tabs_follow_an_edited_outline() {
+    let mut app = editing(vec![square()]);
+    app.run(Command::SetSides(Sides::Two {
+        flip: Flip::LeftToRight,
+    }))
+    .unwrap();
+    let tab = ModelTab {
+        id: TabId::new("tab1"),
+        instance: InstanceId::new("i1"),
+        profile: 0,
+        x_mm: 50.0,
+        y_mm: 25.0,
+        width_mm: 6.0,
+        thickness_mm: 3.0,
+        shape: TabShape::Rect,
+    };
+    app.run(Command::AddModelTab(tab)).unwrap();
+    app.select(Selection::Instances(vec![InstanceId::new("i1")]));
+    app.arm(Tool::Nodes);
+    // The right side moved out to x 60: the tab goes with it.
+    drag(&mut app, pt(50.0, 25.0), pt(60.0, 25.0));
+    let moved = &app.project().model_tabs[0];
+    assert!(
+        (moved.x_mm - 60.0).abs() < 1e-9 && (moved.y_mm - 25.0).abs() < 1e-9,
+        "{moved:?}"
+    );
     assert_eq!(moved.instance, InstanceId::new("i1"));
 }
 

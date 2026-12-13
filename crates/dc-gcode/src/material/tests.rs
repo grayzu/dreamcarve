@@ -493,6 +493,7 @@ fn tab_spine_on_an_open_path_of_a_left_or_right_profile_is_on_its_cut_side() {
 fn tab_span_does_not_wrap_round_an_open_path() {
     let line = Polyline::new(vec![Vertex::line(0.0, 0.0), Vertex::line(20.0, 0.0)], false);
     let spine = TabSpine {
+        id: dc_project::TabId::new("tab1"),
         outline_id: (InstanceId::new("i1"), 0),
         paths: vec![line],
         laps: Vec::new(),

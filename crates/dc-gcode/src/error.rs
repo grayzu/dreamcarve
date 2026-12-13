@@ -6,7 +6,7 @@
 //! (`docs/specs/phase-1/design.md`, "Emission", step 7).
 
 use dc_cam::FeedField;
-use dc_project::{Face, InstanceId, OperationId, PostProcessorError, SideError, ToolId};
+use dc_project::{Face, InstanceId, OperationId, PostProcessorError, SideError, TabId, ToolId};
 
 /// Why G-code could not be exported. When `emit` returns one of these, no
 /// program is produced.
@@ -237,6 +237,24 @@ pub enum ExportError {
         /// The rapid's lowest height above stock bottom, mm.
         z_mm: f64,
         /// The stock top, mm above stock bottom.
+        top_mm: f64,
+    },
+    /// S39: a cutting move takes its tool into a tab, below the tab's top,
+    /// into the stock the Profiles that cross the tab leave standing there
+    /// (`docs/specs/phase-7/twins-and-through.md`, capability 276).
+    #[error(
+        "emitted line {line} takes operation `{op}`'s tool into tab `{tab}` at {z_mm:.4} mm above stock bottom; the tab stands to {top_mm:.4} mm and holds the part; nothing is exported"
+    )]
+    CutIntoTab {
+        /// 1-based line number in the program.
+        line: usize,
+        /// The operation whose move it is.
+        op: OperationId,
+        /// The tab it cuts into.
+        tab: TabId,
+        /// The tool's tip there, mm above stock bottom.
+        z_mm: f64,
+        /// The tab's top, mm above stock bottom.
         top_mm: f64,
     },
     /// One program would cut on two boards (#498): the stock and an

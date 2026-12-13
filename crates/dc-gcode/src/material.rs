@@ -39,6 +39,7 @@ mod cone;
 mod countersink;
 mod photo;
 mod surface;
+mod tabs;
 
 use cone::{Cone, Fault};
 use countersink::Sink;
@@ -54,10 +55,11 @@ use dc_geometry::{
 use dc_project::{
     Board, ClearingPass, CornerRelief, CutDirection, DefinitionId, Entry, FeatureDefinition,
     FeatureInstance, INLAY_MERGE_MM, InlayOp, InstanceId, MaleBand, Operation, PlacedTab,
-    PostProcessor, ProfileOp, Project, Side, StartAt, TabShape, Tool, ToolId, Units, VCarveOp,
-    band_edge_of, cleared_start_plane, male_band,
+    PostProcessor, ProfileOp, Project, Side, StartAt, TabId, TabShape, Tool, ToolId, Units,
+    VCarveOp, band_edge_of, cleared_start_plane, male_band,
 };
 use photo::Picture;
+pub(crate) use tabs::TabBodies;
 
 use crate::ExportError;
 use crate::parse::{Block, MachineMove, MotionKind};
@@ -1566,6 +1568,8 @@ fn placed(project: &Project, targets: &[InstanceId]) -> Option<Vec<Polyline>> {
 /// round its outline, from the path's point nearest the tab.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TabSpine {
+    /// The tab's id, which S39 names when a cut goes into it.
+    id: TabId,
     /// The tab's outline: its instance and its index in the definition's
     /// profiles. Tabs of one outline share its laps, where their spans
     /// merge.
@@ -1899,6 +1903,7 @@ fn tab_spine(
         TabShape::Smooth => (radius_mm, tab.width_mm / 2.0),
     };
     Some(Some(TabSpine {
+        id: tab.id.clone(),
         outline_id: (tab.instance.clone(), tab.profile),
         paths,
         laps: if profile.side == Side::OnLine {

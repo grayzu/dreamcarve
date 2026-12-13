@@ -317,7 +317,9 @@ fn joint_box(profiles: &[Polyline]) -> Option<Rect> {
 /// replaces it: each to the point of the new outline nearest the place
 /// that is the same share of the shape's box as its old place was, on
 /// the profile of its index, or on the nearest profile when that index is
-/// gone. A tab is lost only when there is no outline left.
+/// gone. A tab is lost only when there is no outline left. A drawn
+/// shape's two-sided tabs (its model tabs, twins-and-through capability
+/// 233) move the same way as its placed tabs.
 pub(super) fn reseat_tabs(
     project: &mut Project,
     instances: &[InstanceId],
@@ -327,6 +329,9 @@ pub(super) fn reseat_tabs(
     if new.is_empty() {
         project
             .tabs
+            .retain(|tab| !instances.contains(&tab.instance));
+        project
+            .model_tabs
             .retain(|tab| !instances.contains(&tab.instance));
         return;
     }
@@ -341,29 +346,39 @@ pub(super) fn reseat_tabs(
             at - (was.0 + was.1) / 2.0 + (is.0 + is.1) / 2.0
         }
     };
-    for tab in &mut project.tabs {
-        if !instances.contains(&tab.instance) {
+    let places = project
+        .tabs
+        .iter_mut()
+        .map(|t| (&t.instance, &mut t.profile, &mut t.x_mm, &mut t.y_mm))
+        .chain(
+            project
+                .model_tabs
+                .iter_mut()
+                .map(|t| (&t.instance, &mut t.profile, &mut t.x_mm, &mut t.y_mm)),
+        );
+    for (instance, profile, x_mm, y_mm) in places {
+        if !instances.contains(instance) {
             continue;
         }
-        let at = boxes.map_or(Point::new(tab.x_mm, tab.y_mm), |(was, is)| {
+        let at = boxes.map_or(Point::new(*x_mm, *y_mm), |(was, is)| {
             Point::new(
-                carried(tab.x_mm, (was.min.x, was.max.x), (is.min.x, is.max.x)),
-                carried(tab.y_mm, (was.min.y, was.max.y), (is.min.y, is.max.y)),
+                carried(*x_mm, (was.min.x, was.max.x), (is.min.x, is.max.x)),
+                carried(*y_mm, (was.min.y, was.max.y), (is.min.y, is.max.y)),
             )
         });
         let on = |index: usize| {
             new.get(index)
-                .and_then(|profile| nearest_point(profile, at))
+                .and_then(|outline| nearest_point(outline, at))
         };
-        let seat = on(tab.profile).map(|hit| (tab.profile, hit)).or_else(|| {
+        let seat = on(*profile).map(|hit| (*profile, hit)).or_else(|| {
             (0..new.len())
                 .filter_map(|index| on(index).map(|hit| (index, hit)))
                 .min_by(|a, b| a.1.gap_mm.total_cmp(&b.1.gap_mm))
         });
         if let Some((index, hit)) = seat {
-            tab.profile = index;
-            tab.x_mm = hit.point.x;
-            tab.y_mm = hit.point.y;
+            *profile = index;
+            *x_mm = hit.point.x;
+            *y_mm = hit.point.y;
         }
     }
 }

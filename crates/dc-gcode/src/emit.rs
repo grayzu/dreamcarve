@@ -95,7 +95,7 @@ use crate::arcfit::{self, EmitOptions, Fitted, SubArc};
 use crate::ascii;
 use crate::canned::{Cycle, CycleWords, Step, steps_at_hole};
 use crate::format::{decimal_places, format_fixed, format_number, read_back};
-use crate::material::{Material, TabSpine};
+use crate::material::{Material, TabBodies, TabSpine};
 use crate::parse::{ArcWords, Block, MachineMove, MachinePosition, MotionKind};
 use crate::safety::{self, DWELL_TOLERANCE_S, Extents, OpSpan, Tolerances};
 use crate::transform::MachineTransform;
@@ -629,8 +629,17 @@ pub fn emit_programs(
             if stop.is_some() {
                 stopped.push((setup.face, setup.part));
             }
-            let (mut program, run_warnings) =
-                emit_enabled(&setup_project, &post, run, date, face, solid.as_ref(), stop)?;
+            let cutting = cutting_on(ops, setup.face, setup.board);
+            let (mut program, run_warnings) = emit_enabled(
+                &setup_project,
+                &post,
+                run,
+                date,
+                face,
+                solid.as_ref(),
+                stop,
+                &cutting,
+            )?;
             if let Some(note) = program.stop.as_mut() {
                 note.tool_kept = last_tool.as_ref() == run.first().map(|e| &e.tool.id);
             }
@@ -914,9 +923,20 @@ pub(crate) fn emit_with(
         face,
         solid.as_ref(),
         None,
+        &cutting_on(ops, setup.face, setup.board),
     )?;
     warnings.extend(emitted);
     Ok((program, warnings))
+}
+
+/// The enabled entries of `ops` cut from `face` on `board` that cut
+/// something, in every setup and every program of them: what crosses
+/// the tabs any program of that side and board must miss (S39), before
+/// a stop or after it, before a glue-up or after it.
+fn cutting_on(ops: &[EmitOp], face: Face, board: Board) -> Vec<&EmitOp> {
+    ops.iter()
+        .filter(|e| e.op.enabled() && e.face == face && e.board == board && !e.cuts_nothing())
+        .collect()
 }
 
 /// The enabled entries of `ops` that are written, setup by setup in the
@@ -1295,6 +1315,9 @@ pub(crate) fn side_lines(post: &PostProcessor, face: Face, flip: Flip) -> [Strin
 /// footprint for a setup after a glue-up (S34).
 /// `stop`, for the first program after a stop, the operation it is after
 /// (stop-after spec, capability 241; S38).
+/// `cutting`, every run of the program's side and board that cuts
+/// something, in this program or another: the Profiles among them cross
+/// the tabs S39 holds every cut of this program to.
 #[allow(
     clippy::too_many_arguments,
     reason = "the runs, how they are written, and the setup and stop they are written for"
@@ -1307,6 +1330,7 @@ fn emit_enabled(
     face: Option<Face>,
     solid: Option<&Solid>,
     stop: Option<&Operation>,
+    cutting: &[&EmitOp],
 ) -> Result<(Program, Vec<ExportWarning>), ExportError> {
     let control = post.feed_speed.spindle_control;
     let manual = control == SpindleControl::Manual;
@@ -1848,6 +1872,9 @@ fn emit_enabled(
         solid,
         &spans,
     )?;
+    // S39: no cut of any operation goes into a tab, the tabs and what
+    // the Profiles that cross them leave standing made from the project.
+    TabBodies::of(project, cutting)?.check(&blocks, post, &transform, tolerances, &spans)?;
     let pauses = pauses(&text, &blocks);
 
     Ok((

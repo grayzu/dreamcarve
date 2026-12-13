@@ -9949,7 +9949,7 @@ fn warnings_print_code_and_message() {
     let mut project = load_file(&dcv).project;
     let thickness_mm = project.stock.thickness_mm.expect("fill_in sets it");
     let outline = instance_named(&project, "outline").id.clone();
-    let small_hole = instance_named(&project, "small-hole").id.clone();
+    let pin_hole = instance_named(&project, "pin-hole").id.clone();
     let first = as_profile_mut(&mut project.operations[0]);
     if let Some(tabs) = &mut first.tabs {
         tabs.height_mm = thickness_mm + 1.0;
@@ -9965,12 +9965,18 @@ fn warnings_print_code_and_message() {
     outline_op.id = OperationId::new("op2");
     outline_op.name = "Outline".into();
     outline_op.targets = vec![outline];
-    outline_op.side = Side::Outside;
+    // Inside the outline with a 3 mm bit, clear of op1's tabs outside
+    // it and on the small hole: an Outside cut of it with no tabs would
+    // run through op1's, which the export refuses (S39).
+    outline_op.side = Side::Inside;
+    outline_op.tool = ToolId::new("t3");
     outline_op.tabs = None;
     let mut hole_op = outline_op.clone();
     hole_op.id = OperationId::new("op3");
-    hole_op.name = "Small hole".into();
-    hole_op.targets = vec![small_hole];
+    // The pin hole, which op1's bit does not fit, with the 3 mm bit:
+    // a cut again of the small hole would run through op1's tabs there.
+    hole_op.name = "Pin hole".into();
+    hole_op.targets = vec![pin_hole];
     hole_op.side = Side::Inside;
     project
         .operations
@@ -9979,6 +9985,11 @@ fn warnings_print_code_and_message() {
     spare.id = ToolId::new("t2");
     spare.name = "Spare bit".into();
     project.tools.push(spare);
+    let mut narrow = project.tools[0].clone();
+    narrow.id = ToolId::new("t3");
+    narrow.name = "3 mm bit".into();
+    narrow.diameter_mm = 3.0;
+    project.tools.push(narrow);
     std::fs::write(&dcv, save(&project).expect("project saves")).expect("dcv written");
 
     let check = run(&dir, &["check", "part.dcv"]);
