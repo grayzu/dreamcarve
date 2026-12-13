@@ -1353,23 +1353,26 @@ pub fn glue_up_instruction(project: &Project) -> Option<String> {
 #[must_use]
 pub fn stop_instruction(program: &Program) -> Option<String> {
     let stop = program.stop.as_ref()?;
-    let note = stop.note.trim();
-    Some(if note.is_empty() {
-        format!(
-            "Stop after {} `{}`. Leave the stock where it is.",
-            stop.op, stop.name
-        )
+    Some(stop_text(&stop.op, &stop.name, &stop.note))
+}
+
+/// What the operator does at the stop after operation `op`, named
+/// `name`, with `note` (stop-after spec, capabilities 241 and 243): the
+/// line the export report, *Program Details*, the setup sheet and
+/// Simulate's pause all say.
+#[must_use]
+pub fn stop_text(op: &OperationId, name: &str, note: &str) -> String {
+    let note = note.trim();
+    if note.is_empty() {
+        format!("Stop after {op} `{name}`. Leave the stock where it is.")
     } else {
         let end = if note.ends_with(['.', '!', '?']) {
             ""
         } else {
             "."
         };
-        format!(
-            "Stop after {} `{}`: {note}{end} Leave the stock where it is.",
-            stop.op, stop.name
-        )
-    })
+        format!("Stop after {op} `{name}`: {note}{end} Leave the stock where it is.")
+    }
 }
 
 /// What the operator does before the first program of `program`'s setup

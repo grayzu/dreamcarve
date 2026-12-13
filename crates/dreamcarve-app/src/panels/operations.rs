@@ -389,6 +389,18 @@ fn rows(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
             let mut rects: Vec<Rect> = Vec::with_capacity(rows.len());
             for row in &rows {
                 rects.push(list_row(ui, state, row, out));
+                // After an operation marked Stop after, the stop: its
+                // program ends there (stop-after spec, capability 243),
+                // drawn as the glue-up is.
+                if let Some(stop) = dc_app::operations::stop_after(
+                    state.app.project(),
+                    state.app.strings(),
+                    &row.id,
+                ) {
+                    egui::Frame::NONE
+                        .inner_margin(egui::Margin::symmetric(16, 4))
+                        .show(ui, |ui| crate::panels::export::turn_row(ui, &stop));
+                }
                 // After an Inlay on the model's surface, the glue-up: what
                 // is below is cut once the plug is in (carved-inlay
                 // addendum, capability 213), as the turn stands between a

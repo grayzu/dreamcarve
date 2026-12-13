@@ -158,7 +158,11 @@ impl Cx<'_> {
             | FieldKind::PicturePicker
             | FieldKind::PointPick
             | FieldKind::InlayDerived
-            | FieldKind::CountersinkDepth => None,
+            | FieldKind::CountersinkDepth
+            | FieldKind::Note => None,
+            // No stop goes without saying (stop-after spec, capability
+            // 243): the switch is named only when it is on.
+            FieldKind::Toggle(_) if value.is_null() && row.key == fields::STOP_AFTER_KEY => None,
             FieldKind::Checkbox => value
                 .as_bool()
                 .is_some_and(|on| on)

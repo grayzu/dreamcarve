@@ -46,6 +46,15 @@ pub fn record(op: &Operation) -> Result<Value, CommandError> {
     {
         object.entry("rest_of").or_insert(Value::Null);
     }
+    // Stop after is left out of the file when unset, and its note when
+    // empty (format 34, stop-after spec, capability 238); their rows read
+    // and write them as `null` and `""` all the same.
+    if let Some(object) = record.as_object_mut() {
+        let stop = object.entry("stop_after").or_insert(Value::Null);
+        if let Some(stop) = stop.as_object_mut() {
+            stop.entry("note").or_insert_with(|| Value::from(""));
+        }
+    }
     Ok(record)
 }
 

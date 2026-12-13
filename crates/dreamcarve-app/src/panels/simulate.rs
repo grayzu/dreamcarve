@@ -314,6 +314,24 @@ fn rows(ui: &mut Ui, state: &FrameState<'_>, out: &mut Vec<Action>) {
                 .inner_margin(egui::Margin::symmetric(16, 4))
                 .show(ui, |ui| crate::panels::export::turn_row(ui, &step));
         }
+        // Stopped at a stop after an operation (stop-after spec,
+        // capability 243): what to do now, as the glue-up's row says it.
+        if let Some((_, stop)) = state
+            .sim
+            .at_pause
+            .and_then(|k| built.stops().into_iter().nth(k))
+        {
+            let name = app
+                .project()
+                .operations
+                .iter()
+                .find(|op| op.id() == &stop.op)
+                .map_or("", |op| op.name());
+            let step = dc_job::summary::stop_text(&stop.op, name, &stop.note);
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(16, 4))
+                .show(ui, |ui| crate::panels::export::turn_row(ui, &step));
+        }
         ui.spacing_mut().item_spacing.y = 0.0;
         // The turn of a two-sided job, a row of its own between the
         // sides, as Program Details has it.

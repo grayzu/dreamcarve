@@ -845,7 +845,8 @@ pub(super) fn control(
         | FieldKind::Percentage
         | FieldKind::Count
         | FieldKind::Seconds
-        | FieldKind::LengthList => {
+        | FieldKind::LengthList
+        | FieldKind::Note => {
             label(ui, cx, slot);
             typed(ui, cx, slot, id, problems, required, focused, out)
         }

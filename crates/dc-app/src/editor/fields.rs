@@ -332,6 +332,9 @@ pub enum FieldKind {
     ShapeList,
     /// A yes or no.
     Checkbox,
+    /// A line of text, at most a few words (a stop's note; stop-after
+    /// spec, capability 243): written as typed, trimmed; empty is none.
+    Note,
     /// A feature that is `null` when off and the template's object when
     /// on; its settings are the rows under its key.
     Toggle(Template),
@@ -723,6 +726,32 @@ const MACHINING_ORDER: Row = row(
     StrKey::EditorFieldMachiningOrder,
     StrKey::EditorFieldMachiningOrderHelp,
 );
+
+/// Stop after (stop-after spec, capability 243): the program ends after
+/// the operation. A switch, every kind's, at the end of its Order.
+const STOP_AFTER: Row = row(
+    Group::Order,
+    STOP_AFTER_KEY,
+    FieldKind::Toggle(stop_template),
+    StrKey::EditorFieldStopAfter,
+    StrKey::EditorFieldStopAfterHelp,
+);
+/// The stop's note, under its switch while it is on.
+const STOP_NOTE: Row = row(
+    Group::Order,
+    "stop_after.note",
+    FieldKind::Note,
+    StrKey::EditorFieldStopNote,
+    StrKey::EditorFieldStopNoteHelp,
+);
+
+/// The key of every kind's Stop after row.
+pub const STOP_AFTER_KEY: &str = "stop_after";
+
+/// What turning Stop after on writes: a stop with no note.
+fn stop_template(_: &Project) -> Value {
+    json!({ "note": "" })
+}
 
 // ── Choices. ───────────────────────────────────────────────────────────
 

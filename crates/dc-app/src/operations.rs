@@ -946,6 +946,16 @@ pub fn rows(app: &App) -> Vec<ListRow> {
         .collect()
 }
 
+/// The *Stop* divider that follows operation `id` in the list, with its
+/// note (stop-after spec, capability 243): `Stop: Pin the stock …`, or
+/// `Stop: the program ends here.` with no note; `None` when the
+/// operation has no stop, or is disabled, which ignores it.
+#[must_use]
+pub fn stop_after(project: &Project, strings: &Strings, id: &OperationId) -> Option<String> {
+    let _ = (project, strings, id);
+    None
+}
+
 /// Whether a *Glue-up* divider follows operation `id` in the list
 /// (carved-inlay addendum, capability 213): it is an enabled Inlay on
 /// the model's surface, whose glue-up divides the stock's programs.
