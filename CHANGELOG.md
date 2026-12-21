@@ -8,332 +8,133 @@ before that; its changes are those under Unreleased.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-20
+
+Phase 7: carving 3D models and heightmaps, cutting a part from both
+faces, and the work done on them since the first testers. Version 0.7.0
+was never tagged; everything it was to hold is here. The project format
+is now 34: a project from an earlier format opens unchanged and saves
+as format 34.
+
 ### Added
 
-- **Two-sided machining: carve a part from both faces.** A project's
-  stock can now be cut from two sides: set **Sides** to **Two** on the
-  Stock step and say how the stock is turned over, **Left to right** or
-  **Front to back**. Every operation belongs to the top side or the
-  bottom side; the **side switch** (Top, Bottom) on the Operations,
-  Simulate and Export steps and over the Viewport shows each side as
-  the stock lies on the machine, mirrored across the flip line, and a
-  row's menu moves an operation to the other side with its settings.
-  Surface Rough and Surface Finish cut a model from above on the top
-  side and from below on the bottom side; with *To the model's edge*
-  each side cuts round the model down to its **edge line**, where the
-  two meet (on an upright wall, the middle of the stock's thickness,
-  or the end of the wall nearest it), and **Past the edge line**
-  overlaps them or stops short.
-  **Tabs on a model** hold the part: bridges of stock, with a width and
-  a thickness about the edge line, that every surface operation of
-  both sides leaves standing, and that a model keeps through an update
-  from its file and on a copy. **The part is never left loose**: a
-  model that both sides cut round and that no tab or skin holds is an
-  error on the operation that would free it, and nothing is exported
-  for either side, with or without `--side`; one tab is the warning
-  `part_on_one_tab`, a bottom-side rough listed before the top side's
-  finish is `side_order`, and a project with no alignment holes gets
-  the hint `no_alignment_holes`, all in `check` and the Warnings
-  drawer. In the window
-  the Tab tool places a model's tabs on its outline from either side,
-  each with its **Width** and **Thickness** in its panel; a surface
-  operation's **Boundary** group has **Past the edge line**; and the
-  operation that would free a part says so at the head of its editor,
-  with **Place tabs**. **Add alignment holes** puts pairs of
-  holes, mirror images across the flip line, and a top-side Drill for
-  them; **Center in thickness** leaves as much stock above a model as
-  below it. `dreamcarve sides set`, `sides move` and `sides holes`,
-  `model set --center`, and `tabs add`, `tabs list` and `tabs clear
-  --tab` for a model's tabs do the same from the command line (no
-  command adds an operation: that is still an edit to the file). The
-  Simulate step cuts both faces, stops at *Turn the
-  stock over*, looks up at the underside with the **Bottom** view
-  (key 9), and lists uncut material and gouges a side, then what is
-  open through and the thinnest left between the sides;
-  `dreamcarve simulate` reports the same and writes a picture a side
-  (`--side` for one). The work zero is set once for both sides, and
-  every program says when to turn the stock over and that only Z zero
-  is set again. A Photo V-Carve is cut from the top side only, and a
-  heightmap is its flat base seen from below. New in the book: the
-  chapter *Two-sided machining* and the quick start *Carve a spoon from
-  both sides*, on `spoon.stl`, DreamCarve's own generated spoon (250 ×
-  60 × 22 mm, in `tests/fixtures/book/`), whose command-line steps run
-  as a test and whose project is the sub-phase's test part. Not yet
-  checked: parts made only of 2D shapes, and a model whose neighbor in
-  the same operation has a tab pointing at it
-  ([Two-sided machining](docs/book/src/user-guide/two-sided.md),
-  [ADR-0003](docs/adr/0003-heightfield-only-3d.md)).
-
-- **Programs a side: the flat operations cut both faces.** A Profile,
-  Pocket, Drill, Bore, Engrave, V-Carve or Inlay on the bottom side of
-  a two-sided project is now cut. `export` writes one set of programs a
-  side, named `<stem>-top-<k>-T<n>` and `<stem>-bottom-<k>-T<n>`, the
-  top side's first; no program holds moves of both sides, and each says
-  its side and how the stock lies in its header. A bottom-side program
-  is written for the stock turned over about its flip line, from the
-  same work zero, with depths from the face that is up; a hole drilled
-  from both sides meets itself, and a climb cut stays a climb cut. The
-  report says when to turn the stock over and that only Z zero is set
-  again. `export --side top|bottom` writes one side's programs. Each
-  side's programs are checked against the stock as it lies. A Photo
-  V-Carve on the bottom side is refused by name
-  ([Programs by side](docs/book/src/user-guide/post-processors.md#programs-by-side)).
-
-- **The project file holds two sides.** The first part of two-sided
-  machining: a project's stock can say it is cut from both faces and
-  how it is turned over (`stock.sides`), an operation and a placed tab
-  can be on the bottom side (`face`), a surface operation can say how
-  far past the model's edge line it cuts (`past_edge_mm`), and a model
-  can have tabs of its own (`model_tabs`). `check` reports what is wrong
-  with them: anything of the bottom side in a project with one side, a
-  model that reaches out of a two-sided stock (an error there), a model
-  tab that is not on a model or is too thick, a Photo V-Carve on the
-  bottom side. The format
-  version is still 33, and a project with one side saves the same file,
-  byte for byte: each new field is left out when it says nothing
-  ([The project file](docs/book/src/user-guide/project-file.md#two-sides)).
-
-- **A model is drawn as it is.** The model sheet's preview and the
-  Simulate step draw a mesh as its own triangles, with its underside
-  and its overhangs, where they drew what could be seen from above (a
-  spoon had a flat bottom). **Layers ▸ Model** now draws the models
-  together with the cut stock: an opaque stock hides what it covers, a
-  model shows where the cut has reached it, and with **Stock opacity**
-  lowered the whole model is seen inside what is left. With no
-  operation enabled the models stand in the stock's outline. A view
-  that shows a model can be dragged under the bed to look from below.
-  What is cut is unchanged, and so is every program: an operation
-  still works from a model's height seen from above, and an overhang
-  is still cut as a wall
-  ([Models](docs/book/src/user-guide/models.md),
-  [Simulation](docs/book/src/user-guide/simulation.md#the-model-layer),
-  [ADR-0003](docs/adr/0003-heightfield-only-3d.md)).
-
-- **Surface Rough and Surface Finish: carve a 3D model.** A Surface
-  Rough clears the stock above one or more models in levels, adding a
-  level at every flat, and leaves a skin for the finish; a Surface
-  Finish follows the surface with the bit's own shape (ball nose,
-  tapered ball nose, end mill or V-bit), spaced by a scallop height or a
-  stepover, in one of three strategies: **Parallel**, straight passes at
-  an angle; **Waterline**, level rings round the model for steep sides,
-  with flats and tops filled and *Adaptive* rings on shallow slopes; and
-  **Constant scallop**, passes spaced along the surface so the ridges
-  are about as high on steep parts as on shallow ones. **Slope from**
-  and **Slope to** limit a finish to the steep or the shallow parts, so
-  a Waterline and a Parallel can share a model with no gap and no
-  overlap, and **After roughing** begins a finish with a pass along the
-  walls and over the floors of the rough's terraces (walls with an end
-  mill or a ball nose, floors with an end mill). Both take a boundary (*To the
-  model's edge*, the default; *Around the model, down to its base*;
-  *The whole stock*; *Inside shapes* with shapes to keep out
-  of). **To the model's edge** cuts the model and the margin its tool
-  needs round it, and outside the model's outline never below the
-  model's rim, the height it has at its edge seen from above: nothing
-  is cut round upright sides, a rounded edge is cut round down to its
-  widest line, and no surface operation cuts a part out of its stock;
-  a Profile with tabs does that. *Around the model, down to its base*
-  is the boundary that cuts the margin to the model's bottom. Both
-  keep other models, a recess's walls and a cut-out's tabs, and
-  export on all six post-processors with no arcs fitted. The safety pass
-  reads every written line again: never below the stock bottom or the
-  floor, never into the model, never into kept material, and no move
-  going down faster than the plunge rate (S23 to S26). A finish that
-  reaches past what the roughs before it clear is warned of
-  (`surface_finish_outside_rough`)
+- **Surface Rough and Surface Finish carve a 3D model.** A Surface Rough
+  clears the stock above one or more models in levels and leaves a skin
+  for the finish. A Surface Finish follows the surface with the bit's own
+  shape (ball nose, tapered ball nose, end mill or V-bit) in one of
+  three strategies: **Parallel**, **Waterline** or **Constant scallop**.
+  **Slope from** and **Slope to** split a model between two finishes, and
+  **After roughing** cleans the terraces the rough left. Both take a
+  boundary: *To the model's edge*, *Around the model, down to its base*,
+  *The whole stock* or *Inside shapes*. The export safety pass reads
+  every written line again: never below the stock bottom or the floor,
+  never into the model or kept material, and nothing going down faster
+  than the plunge rate (rules 17 and 11)
   ([Surface Rough](docs/book/src/user-guide/surface-rough.md),
   [Surface Finish](docs/book/src/user-guide/surface-finish.md)).
-- **Gouges in the Simulate step.** In a project with a model, Result ▸
-  **Gouges** tints and lists every place the finished stock is cut more
-  than a threshold (0.1 mm; 0.02 to 2 mm) below what must stay, by the
-  operation that cut it, and the step's summary line counts them.
-  **Layers ▸ Model** shows the models in place of the stock. Uncut
-  material now compares a Surface Finish's area with the model.
-  `dreamcarve simulate` reports gouges, with `--gouge-over <MM>`. Not a
-  warning and not a gate on export
+- **Models: meshes, heightmaps and contour maps.** **New from model…**,
+  **Add model** and a dropped STL, OBJ, 3MF, PNG, JPEG or TIFF open the
+  model sheet, where you give what the file does not say: the units of
+  an STL or OBJ (never guessed), which axis is up, and for a picture of
+  heights its **Top**, **Depth** and **Invert**. A model follows its
+  file: the app offers *Update* when the file changes, and `dreamcarve
+  model update` and `model relink` do the same. An SVG of filled regions
+  can be a **contour heightmap**: each region is a terrace at its height,
+  heights evenly spaced or set in a table, for lake maps and layered
+  maps, with a band margin and rest. Projects hold models in the file
+  ([Models](docs/book/src/user-guide/models.md),
+  [The project file](docs/book/src/user-guide/project-file.md)).
+- **Two-sided machining.** Set **Sides** to **Two** on the Stock step and
+  say how the stock is turned over. Every operation belongs to the top or
+  the bottom side, a **side switch** shows each side as it lies on the
+  machine, and `export` writes programs a side, each saying when to turn
+  the stock over. With *To the model's edge* the two sides meet at the
+  model's **edge line**, and **Past the edge line** overlaps or stops
+  them short. **Add alignment holes** puts matching holes across the flip
+  line, and **Center in thickness** leaves as much stock above a model as
+  below. Simulate cuts both faces, looks up at the underside and reports
+  what is open through and the thinnest left between the sides
+  ([Two-sided machining](docs/book/src/user-guide/two-sided.md)).
+- **Tabs hold the part, on a model or a drawn shape.** A model's tabs are
+  bridges of stock with a **Width** and **Thickness**, placed with the
+  Tab tool from either side. A drawn shape in a two-sided project has
+  tabs the same way, on both sides, and its tabs follow its outline when
+  you edit its nodes or replace it. The part is never left loose: a part
+  that both sides cut round and nothing holds is an error on the
+  operation that would free it, and nothing is exported (rule 23)
+  ([Tabs](docs/book/src/user-guide/tabs.md)).
+- **Depths and twins.** A depth can be a number, **Through**, **Leave**
+  (what stays under the cut) or **To the middle** of a two-sided stock,
+  from the depth field's ⋯ menu. An operation can have a **twin** on the
+  other side kept equal to it: *Copy to the other side*, *Link to…*,
+  *Unlink* and *Delete both*, and `sides copy|link|unlink`.
+- **Rest roughing.** A Surface Rough with **Rest of** set cuts only what
+  an earlier rough's bit could not reach, with its own smaller bit.
+  **Add rest rough** on a rough's menu makes one in a step, and chains
+  work (1/4 in, then 1/8 in, then 1/16 in). Every Surface Rough shows
+  *Left unreached: N mm² in M places*, or says it *cuts nothing* and
+  suggests *Around the model*, and *Add rest rough* shows each smaller
+  bit's share of what is left before you choose. A rest rough moves only
+  where it cuts, which the export checks (rule 26)
+  ([Rest roughing](docs/book/src/user-guide/surface-rough.md#rest-roughing)).
+- **Stop after an operation.** Tick **Stop after** on an operation, with
+  a note such as *Pin the stock through the four holes*, and the
+  program ends there: the next program starts with a Z-only move and the
+  spindle start, and its header repeats the note. Program Details, the
+  export report, `check`, the setup sheet and Simulate show each stop
+  (rule 27)
+  ([Operations](docs/book/src/user-guide/operations.md#stop-after-an-operation)).
+- **An inlay in a carved surface.** A V-Carve and an Inlay can be cut on a
+  model's surface, with every depth measured straight down from the
+  relief as its last finish cut it. The male carves the relief turned
+  over into its board, and the programs stop at a **glue-up**; after it
+  they are checked against the plug standing solid (rules 18 and 19)
+  ([Inlay](docs/book/src/user-guide/inlay-on-surface.md)).
+- **Both ways.** A Profile's **Alternate direction** cuts an open path's
+  passes back and forth with no lift between. The Surface Finish panel
+  says how long a Parallel finish spends lifting between passes.
+- **Gouges in Simulate.** **Result ▸ Gouges** lists every place the cut
+  goes more than a threshold (0.1 mm) below what must stay, and
+  `dreamcarve simulate` reports them with `--gouge-over <MM>`
   ([Simulation](docs/book/src/user-guide/simulation.md#gouges)).
-- **The book for phase 7.** Three quick starts, *Carve a relief*, *Carve
-  a lake from a picture* and *Design in a 3D modeler*, each run by the
-  test suite as written; new chapters Models, Linked models, Surface
-  Rough and Surface Finish; a 3D section in Safety. The modeler recipes
-  have not yet been run with the programs they name.
-
-- **Models in the app.** **New from model…** on the start screen,
-  **Add model** on the Design step, the File menu's two model items and
-  a dropped STL, OBJ, 3MF or TIFF open the **model sheet**: the file's
-  facts, the model in 3D as it will stand (drag to turn it), and what
-  the file does not say: units for an STL or OBJ (never guessed:
-  millimeters, centimeters, meters, inches or feet, `--units
-  mm|cm|m|inch|ft`, with the size the choice comes to and a hint when
-  it is under 1 mm or over 3 m), which
-  axis is up and a flip, and for a picture of heights its width, Top,
-  Depth, Invert, Curve and Smoothing. A PNG or JPEG is a model
-  only when asked (*Add as a model instead…*). A file of several bodies
-  adds one model a body, as a group. A model's Properties hold its size
-  (locked or Z alone), its Top, turns about X and Y, and a heightmap's
-  settings; the Viewport draws it shaded and tinted by height, and the
-  Simulate step's **Layers ▸ Model** shows it in 3D before any
-  operation. A heightmap's surface continues flat at its picture's edge
-  height outside its rectangle, so a finish *Around the model* leaves
-  the margin at the shore's height. A 3MF that requires an extension
-  DreamCarve does not read is refused, naming it, as the 3MF
-  specification says; one that only uses one is read, with a note
-  ([Models](docs/book/src/user-guide/models.md)).
-- **The app notices when a model's file changes.** While a project is
-  open the app looks at each model's file when the window gains the
-  focus and every two seconds while it has it. A file that has changed
-  is offered in place on the Design step, *tray.3mf has changed* with
-  **Update** and **Ignore**; Update is one undo step, keeps the model's
-  placement and operations, and says what changed. A model's Properties
-  gain **Source**: its file's path and state, *Show in folder*, *Open*,
-  *Relink…*, *Update from file…* and the *Update automatically* switch,
-  which takes a change without asking, never while the Export step is
-  open. A network path, a device path and a path that leaves the
-  project's folder are never opened unasked and are warned of
-  (`model_source_not_followed`); *Open* is offered only for a model
-  file the app has read.
-- **`dreamcarve model update` and `model relink`: a model follows its
-  file.** A model remembers the file it was read from. Export it again
-  from the modeling program and `dreamcarve model update <project>`
-  replaces the model and keeps what you did to it: its place on the
-  stock, its top, its turns, its scale (a tray made 4 mm deeper is 4 mm
-  deeper on the stock) and the operations that cut it. It prints what
-  changed, reports a body a file has gained (`--add-new` adds it) or
-  lost, and writes nothing when nothing changed. `model list` shows
-  whether each file is the `same`, `changed` or `not found`; `model
-  relink <project> <model> <file>|--none` points a model at a moved
-  file or forgets it; `model set --follow on|off` sets the app's
-  *Update automatically* switch. `check` and `export` warn of a file
-  that has changed and has not been taken (`model_source_changed`): the
-  program is always made from the model the project holds. A project
-  from someone else cannot make DreamCarve open a file you did not
-  choose: a recorded network or device path, or one that leaves the
-  project's folder, is never read unasked (`model list` says *not
-  followed*), and `model update <project> <model> --from <file>`
-  updates such a model from a file you name
-  ([Command reference](docs/book/src/user-guide/overview.md#dreamcarve-model)).
-- **`dreamcarve model`: add a model to a project.** `model add
-  <project> <file>` reads a mesh (STL, OBJ or 3MF) or a picture of
-  heights (PNG, JPEG or TIFF) and places it with the file's origin at
-  the stock's bottom-left corner and its highest point at the stock top;
-  `model list` shows each model's name, kind, size and source file;
-  `model set` changes a model's size, its depth below the stock top,
-  how a mesh stands (units, up axis, flip, turns) and what a
-  heightmap's brightness means. An STL or an OBJ does not say what its
-  units are, and DreamCarve does not guess a size: `--units mm|inch` is
-  required for one. `dreamcarve init` on a model starts a project with
-  the stock sized round it and as thick as the model is tall. A Profile
-  can cut round a model's outline, with tabs, as round any shape
-  ([Command reference](docs/book/src/user-guide/overview.md#dreamcarve-model)).
-- **Models in the project file (phase 7, project format 33).** A
-  project can hold models, meshes and heightmaps, each stored in the
-  file with where it came from, and two operations that name them,
-  Surface Rough and Surface Finish. A format 32 project opens unchanged and saves with an empty
-  list of models and nothing else new
-  ([The project file](docs/book/src/user-guide/project-file.md#models)).
-- **Twins and Through (0.7.1, project format 34).** A depth can now be
-  a number, **Through**, **Leave** (what stays under the cut) or **To
-  the middle** of a two-sided stock, from the depth field's ⋯ menu or
-  typed as words; one resolver gives every operation its depth. An
-  operation can have a **twin** on the other side kept equal to it:
-  *Copy to the other side*, *Link to…*, *Unlink* and *Delete both* on a
-  row's menu, and `sides copy|link|unlink` on the command line. Two To
-  the middle cuts overlap by twice the through-cut allowance. The
-  never-loose check now covers parts made of drawn shapes in two-sided
-  projects (`shape_loose`, S36); a cut-out reaching the stock's edge is
-  exempt and a Profile's tab request counts as tabs
-  ([Two-sided machining: twins](docs/book/src/user-guide/two-sided.md#twins)).
-- **Contour heightmaps (0.7.1).** A model can be made from an SVG's
-  filled regions, kept as vectors: each region a terrace at its height,
-  with Top, Depth and Invert, evenly spaced heights or a per-region
-  table, a band margin and Rest. A Surface Rough's levels land on the
-  terraces (S31); the model has its sheet, Properties and CLI, and is
-  read again by Update from file. From below in a two-sided project it
-  is its flat base. A quick start builds a generated pond
-  ([Models: contour heightmaps](docs/book/src/user-guide/models.md#contour-heightmaps)).
-- **Both ways (0.7.1).** A Profile's **Alternate direction** cuts an
-  open path's passes back and forth, the last pass in its Direction,
-  with no lift between. The Surface Finish panel shows how long a
-  Parallel finish spends lifting between passes when it is a good part
-  of the time, and says that *Both ways* links most of them; Surface
-  Rough's and Pocket's Direction now say that raster lines go back and
-  forth whatever it is ([Profile](docs/book/src/user-guide/profile.md),
-  [Surface Finish](docs/book/src/user-guide/surface-finish.md)).
-- **Rest roughing (0.7.1, project format 34).** A Surface Rough can
-  rest on an earlier one: with **Rest of** set (`rest_of` in the file,
-  left out when unset) it cuts, level by level, only what the earlier
-  rough's bit could not reach, with its own smaller bit: inlets
-  narrower than that bit and the corners its round leaves, each inlet
-  from the top of its material down, by area nearest first. Right-click
-  a Surface Rough and choose **Add rest rough** to make one in one step,
-  choosing only its bit. Chains work (1/4 in, then 1/8 in, then 1/16
-  in). It relies on the earlier rough for how much it cuts, never for
-  where it moves: below the stock top every move is a feed inside its
-  own areas, which the export safety pass checks (safety rule 26, S37), and its
-  programs, the export, the setup sheet and Program Details say which
-  rough must be cut first. A finish's *After roughing* passes follow the
-  walls a rest rough opened. New: the error `surface_rest_of_invalid`
-  and the hint `rest_rough_slots` ([Surface
-  Rough](docs/book/src/user-guide/surface-rough.md#rest-roughing)).
-- **An inlay in a carved surface (0.7.1).** A V-Carve and an Inlay can
-  be cut *on the model's surface*: every depth is measured straight
-  down from the relief as its last Surface Finish cut it, the walls stay
-  inside the design on a slope (S35), and a design over a slope too
-  steep for the bit, off the model, or before the finish is refused by
-  name. The Inlay's male carves the relief's surface turned over into
-  its board with the relief's own rough and finish (Raise, Surface
-  margin, an optional clean-up pass, the board's size worked out), and
-  is centered on its board. The stock's programs stop at a **glue-up**
-  (glue the plug in, saw its back to the stock top): the programs after
-  it are named `-glued-`, say so in their header, and are checked
-  against the plug standing solid to the stock top (S34); the
-  **flush-up** runs the relief's rough and finish again over the plug,
-  the finish on its original lines. Program Details, the export summary
-  and the setup sheet print the glue-up's step; Simulate stops once at
-  the glue-up with that step and fills the plug to the stock top;
-  `export --glue-up before|after` writes one part; Flush up off with
-  nothing after is `glue_up_nothing_after`. In the window the Inlay has
-  a group of its own, *On the model's surface* (the models, Raise,
-  Surface margin, Clean-up pass, Flush up, and lines giving the pocket
-  floor, the slope against the bit, the male board needed and where
-  the plug's back stands), a V-Carve the switch and the models, each
-  refusal under its row, and the Operations list a *Glue-up* divider
-  after the Inlay
-  ([Inlay: an inlay in a carved surface](docs/book/src/user-guide/inlay.md#an-inlay-in-a-carved-surface)).
+- **A book in four parts.** The book is now *Get started*, *Guide*,
+  *Concepts* and *Reference*, with new quick starts for a relief, a lake
+  from a picture, a layered map, a 3D modeler, a spoon cut from both
+  sides and an inlay in a carved relief.
 
 ### Changed
 
-- **US spelling.** The window, the command line's help and messages,
-  the setup sheet and this book are in US spelling: **Color**,
-  **Center in thickness**, gray, counterclockwise, millimeters. What a
-  file or the command line takes is spelled the US way too, and the
-  British spelling still reads: a project writes work zero at the
-  stock's center as `"center"` and a text's alignment as `"center"`
-  (`"centre"`, which version 33 and earlier wrote, reads the same); a
-  contour heightmap writes `group_by` `"color"` and each path's `color`;
-  `gui.toml` writes `color` and the `center` alignment and snap kind,
-  and reads a file an earlier build wrote; `model set` takes `--center`
-  and `--group color`, and `--centre` and `--group colour` still work.
-  The warning `image_colour_converted` is now `image_color_converted`.
+- **US spelling.** The window, the command line, the setup sheet and the
+  book use US spelling: **Color**, **Center in thickness**, gray,
+  millimeters. The British spelling still reads in a file or on the
+  command line: `"centre"`, `--centre` and `--group colour` work as
+  before. The warning `image_colour_converted` is now
+  `image_color_converted`.
+- **No cut goes into a tab.** The export refuses a program in which any
+  operation cuts into a tab below its top: a drawn shape's, a Profile's
+  tab request, an inlay cut-out's, or a model's. A Profile round a model
+  with tabs is therefore refused for now; cut the outline with surface
+  operations (rule 28).
 
 ### Fixed
 
 - **The app no longer aborts on macOS while a file dialog is open.**
-  Dragging a file or moving the pointer over the part of the window the
-  dialog did not cover, or resizing the window, could stop the app with
-  "tried to handle event while another event is currently being
-  handled". Every file dialog now runs on a thread of its own, outside
-  the window's frame; the window is dimmed and takes no input until the
-  dialog closes (#731).
+  Moving the pointer, dragging a file or resizing the window while a
+  dialog was open could stop the app. Every file dialog now runs on a
+  thread of its own, and the window takes no input until it closes
+  (#731).
 - **SVG import no longer crashes on a deeply nested file.** A file
-  nested 100,000 groups deep overflowed the stack and closed DreamCarve,
-  and an element with tens of thousands of attributes took seconds to
-  minutes to read (60,000 took 7.8 s). Import and image prep now scan
-  the file before reading it and refuse, by name, elements nested more
-  than 256 deep, an element with more than 256 attributes, a file that
-  declares its own entities or document type rules (which could expand
-  into a far deeper or larger file), markup that never ends, and a
-  compressed SVGZ, which was never read but was inflated and parsed
-  before being refused.
+  nested 100,000 groups deep closed DreamCarve, and an element with tens
+  of thousands of attributes took minutes to read. Import and image prep
+  now refuse, by name, elements nested more than 256 deep, more than 256
+  attributes on an element, a file that declares its own entities, markup
+  that never ends, and a compressed SVGZ.
+- **A contour map of a lake or a shore exports.** A rough or a rest rough
+  on a dense map was refused as cutting outside the material, left a
+  small pit unroughed, or stopped at a Waterline over 12,000 corners.
+  A rest rough with **Leave across** 0 was refused because two of its
+  allowed areas came within 0.05 mm of each other. Rest roughs on dense
+  maps are about four times faster to check.
 
 ## [0.6.0] - 2026-12-02
 
